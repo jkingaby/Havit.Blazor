@@ -4,6 +4,8 @@ using Microsoft.JSInterop;
 
 namespace Havit.Blazor.Components.Web.Bootstrap.Internal;
 
+#pragma warning disable BL0016 // JS interop call is not guarded with a try/catch block: JS interop exceptions are intentionally propagated to the caller (public methods) or to the renderer (lifecycle methods); disposal handles JSDisconnectedException separately.
+
 public partial class HxAutosuggestInternal<TItem, TValue> : IAsyncDisposable
 {
 	[Parameter] public TValue Value { get; set; }
@@ -151,8 +153,6 @@ public partial class HxAutosuggestInternal<TItem, TValue> : IAsyncDisposable
 
 	protected override async Task OnParametersSetAsync()
 	{
-		await base.OnParametersSetAsync();
-
 		Contract.Requires<InvalidOperationException>(DataProvider != null, $"{GetType()} requires a {nameof(DataProvider)} parameter.");
 
 		if (!EqualityComparer<TValue>.Default.Equals(Value, default))
@@ -390,17 +390,17 @@ public partial class HxAutosuggestInternal<TItem, TValue> : IAsyncDisposable
 	private async Task HandleItemSelected(TItem item)
 	{
 		// user selected an item in the "dropdown".
-		await SetValueItemWithEventCallback(item);
 		_userInput = TextSelectorEffective(item);
 		_userInputModified = false;
+		await SetValueItemWithEventCallback(item);
 	}
 
 	private async Task ClearInputAsync()
 	{
 		// user clicked on a cross button (x)
-		await SetValueItemWithEventCallback(default);
 		_userInput = TextSelectorEffective(default);
 		_userInputModified = false;
+		await SetValueItemWithEventCallback(default);
 	}
 
 	protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -424,9 +424,9 @@ public partial class HxAutosuggestInternal<TItem, TValue> : IAsyncDisposable
 			_blurInProgress = false;
 			if (_userInputModified && !_isDropdownOpened)
 			{
-				await SetValueItemWithEventCallback(default);
 				_userInput = TextSelectorEffective(default);
 				_userInputModified = false;
+				await SetValueItemWithEventCallback(default);
 				StateHasChanged();
 			}
 		}
@@ -466,9 +466,9 @@ public partial class HxAutosuggestInternal<TItem, TValue> : IAsyncDisposable
 	{
 		if (_userInputModified && !_currentlyFocused)
 		{
-			await SetValueItemWithEventCallback(default);
 			_userInput = TextSelectorEffective(default);
 			_userInputModified = false;
+			await SetValueItemWithEventCallback(default);
 			StateHasChanged();
 		}
 		await DestroyDropdownAsync();

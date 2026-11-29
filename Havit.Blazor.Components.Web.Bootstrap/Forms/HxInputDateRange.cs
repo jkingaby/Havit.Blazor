@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using Havit.Blazor.Components.Web.Bootstrap.Forms.Internal;
 using Havit.Blazor.Components.Web.Bootstrap.Internal;
 using Microsoft.Extensions.Localization;
 
@@ -8,33 +9,19 @@ namespace Havit.Blazor.Components.Web.Bootstrap;
 /// Date range picker. Form input component for entering a start date and an end date.<br />
 /// Full documentation and demos: <see href="https://havit.blazor.eu/components/HxInputDateRange">https://havit.blazor.eu/components/HxInputDateRange</see>
 /// </summary>
-public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
+/// <remarks>All supported value types share <see cref="HxInputDateRange.Defaults"/>.
+/// Calendar limits, display months and customization callbacks retain their DateTime API for compatibility.</remarks>
+/// <typeparam name="TValue">Supported values: <c>DateTimeRange</c> and <c>DateOnlyRange</c>. Both types support nullable start and end dates.</typeparam>
+public class HxInputDateRange<TValue> : HxInputBase<TValue>, IInputWithSize
 {
-	/// <summary>
-	/// Application-wide defaults for the <see cref="HxInputDateRange"/> component.
-	/// </summary>
-	public static InputDateRangeSettings Defaults { get; set; }
-
-	static HxInputDateRange()
-	{
-		Defaults = new InputDateRangeSettings()
-		{
-			MinDate = HxCalendar.DefaultMinDate,
-			MaxDate = HxCalendar.DefaultMaxDate,
-			ShowClearButton = true,
-			ShowPredefinedDateRanges = true,
-			PredefinedDateRanges = null,
-		};
-	}
-
 	/// <summary>
 	/// Returns the application-wide defaults for the component.
 	/// Enables overriding defaults in descendants (use a separate set of defaults).
 	/// </summary>
-	protected override InputDateRangeSettings GetDefaults() => Defaults;
+	protected override InputDateRangeSettings GetDefaults() => HxInputDateRange.Defaults;
 
 	/// <summary>
-	/// Set of settings to be applied to the component instance (overrides <see cref="Defaults"/>, overridden by individual parameters).
+	/// Set of settings to be applied to the component instance (overrides <see cref="HxInputDateRange.Defaults"/>, overridden by individual parameters).
 	/// </summary>
 	[Parameter] public InputDateRangeSettings Settings { get; set; }
 
@@ -92,6 +79,12 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 	[Parameter] public string ToParsingErrorMessage { get; set; }
 
 	/// <summary>
+	/// Gets or sets the error message used when the "from" date is greater than the "to" date (used with <see cref="RequireDateOrder"/>).
+	/// Used with <c>String.Format(...)</c>, <c>{0}</c> is replaced by the Label property, <c>{1}</c> is replaced by the name of the bounded property.
+	/// </summary>
+	[Parameter] public string DateOrderErrorMessage { get; set; }
+
+	/// <summary>
 	/// Indicates whether the <i>Clear</i> button in the dropdown calendar should be visible.<br/>
 	/// The default is <c>true</c> (configurable in <see cref="HxInputDate.Defaults"/>).
 	/// </summary>
@@ -124,7 +117,7 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 	/// </summary>
 	[Parameter] public DateTime FromCalendarDisplayMonth { get; set; }
 	/// <summary>
-	/// The month to display in the to calendar when no end date or start date is selected. It will default to <see cref="HxInputDateRange.FromCalendarDisplayMonth"/>.
+	/// The month to display in the to calendar when no end date or start date is selected. It will default to <see cref="FromCalendarDisplayMonth"/>.
 	/// </summary>
 	[Parameter] public DateTime ToCalendarDisplayMonth { get; set; }
 
@@ -132,10 +125,10 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 
 	/// <summary>
 	/// TimeProvider is resolved in the following order:<br />
-	///		1. TimeProvider from this parameter <br />
-	///		2. Settings TimeProvider (configurable from <see cref="HxInputDateRange.Settings"/>)<br />
-	///		3. Defaults TimeProvider (configurable from <see cref="HxInputDateRange.Defaults"/>)<br />
-	///		4. TimeProvider from DependencyInjection<br />
+	///     1. TimeProvider from this parameter <br />
+	///     2. Settings TimeProvider (configurable from <see cref="Settings"/>)<br />
+	///     3. Defaults TimeProvider (configurable from <see cref="HxInputDateRange.Defaults"/>)<br />
+	///     4. TimeProvider from DependencyInjection<br />
 	/// </summary>
 	[Parameter] public TimeProvider TimeProvider { get; set; } = null;
 	protected TimeProvider TimeProviderEffective => TimeProvider ?? GetSettings()?.TimeProvider ?? GetDefaults().TimeProvider ?? TimeProviderFromServices;
@@ -143,10 +136,23 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 	[Parameter] public IconBase CalendarIcon { get; set; }
 	protected IconBase CalendarIconEffective => CalendarIcon ?? GetSettings()?.CalendarIcon ?? GetDefaults().CalendarIcon;
 
+	/// <summary>
+	/// When enabled, validates that the "from" date is less than or equal to the "to" date.
+	/// The default is <c>true</c> (configurable from <see cref="HxInputDateRange.Defaults"/>).
+	/// </summary>
+	[Parameter] public bool? RequireDateOrder { get; set; }
+	protected bool RequireDateOrderEffective => RequireDateOrder ?? GetSettings()?.RequireDateOrder ?? GetDefaults().RequireDateOrder ?? throw new InvalidOperationException(nameof(RequireDateOrder) + " default for " + nameof(HxInputDateRange) + " has to be set.");
+
 	[Inject] private IStringLocalizer<HxInputDateRange> StringLocalizer { get; set; }
 
 
 	private HxInputDateRangeInternal _hxInputDateRangeInternalComponent;
+
+	protected override void OnInitialized()
+	{
+		DateRangeAdapter<TValue>.EnsureSupportedType();
+		base.OnInitialized();
+	}
 
 	protected override void BuildRenderInput(RenderTreeBuilder builder)
 	{
@@ -157,9 +163,11 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 	{
 		builder.OpenComponent(1, typeof(HxInputDateRangeInternal));
 
-		builder.AddAttribute(100, nameof(Value), Value);
-		builder.AddAttribute(101, nameof(ValueChanged), EventCallback.Factory.Create<DateTimeRange>(this, value => CurrentValue = value));
-		builder.AddAttribute(102, nameof(ValueExpression), ValueExpression);
+		builder.AddAttribute(100, nameof(HxInputDateRangeInternal.CurrentValue), DateRangeAdapter<TValue>.ToDateTimeRange(Value));
+		builder.AddAttribute(101, nameof(HxInputDateRangeInternal.CurrentValueChanged), EventCallback.Factory.Create<DateTimeRange>(this, value => CurrentValue = DateRangeAdapter<TValue>.FromDateTimeRange(value)));
+
+		builder.AddAttribute(110, nameof(HxInputDateRangeInternal.EditContext), EditContext);
+		builder.AddAttribute(111, nameof(HxInputDateRangeInternal.FieldIdentifier), FieldIdentifier);
 
 		builder.AddAttribute(200, nameof(HxInputDateRangeInternal.FromInputId), InputId);
 		builder.AddAttribute(201, nameof(HxInputDateRangeInternal.InputCssClass), GetInputCssClassToRender());
@@ -170,14 +178,21 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 		builder.AddAttribute(206, nameof(HxInputDateRangeInternal.ToPlaceholderEffective), ToPlaceholderEffective);
 		builder.AddAttribute(206, nameof(HxInputDateRangeInternal.FromParsingErrorMessageEffective), GetFromParsingErrorMessage());
 		builder.AddAttribute(207, nameof(HxInputDateRangeInternal.ToParsingErrorMessageEffective), GetToParsingErrorMessage());
-		builder.AddAttribute(208, nameof(HxInputDateRangeInternal.ValidationMessageModeEffective), ValidationMessageModeEffective);
-		builder.AddAttribute(209, nameof(HxInputDateRangeInternal.PredefinedDateRangesEffective), PredefinedDateRangesEffective);
-		builder.AddAttribute(210, nameof(HxInputDateRangeInternal.ShowPredefinedDateRangesEffective), ShowPredefinedDateRangesEffective);
-		builder.AddAttribute(211, nameof(HxInputDateRangeInternal.ShowClearButtonEffective), ShowClearButtonEffective);
-		builder.AddAttribute(212, nameof(HxInputDateRangeInternal.MinDateEffective), MinDateEffective);
-		builder.AddAttribute(213, nameof(HxInputDateRangeInternal.MaxDateEffective), MaxDateEffective);
-		builder.AddAttribute(214, nameof(HxInputDateRangeInternal.FromCalendarDisplayMonth), FromCalendarDisplayMonth);
-		builder.AddAttribute(215, nameof(HxInputDateRangeInternal.ToCalendarDisplayMonth), ToCalendarDisplayMonth);
+		builder.AddAttribute(208, nameof(HxInputDateRangeInternal.RequireDateOrderEffective), RequireDateOrderEffective);
+		builder.AddAttribute(209, nameof(HxInputDateRangeInternal.DateOrderErrorMessageEffective), GetDateOrderErrorMessage());
+		builder.AddAttribute(210, nameof(HxInputDateRangeInternal.ValidationMessageModeEffective), ValidationMessageModeEffective);
+		builder.AddAttribute(211, nameof(HxInputDateRangeInternal.PredefinedDateRangesEffective), PredefinedDateRangesEffective?.Select(item => new InputDateRangePredefinedRangesItem
+		{
+			Label = item.Label,
+			ResourceType = item.ResourceType,
+			DateRange = DateRangeAdapter<TValue>.ToDateTimeRange(DateRangeAdapter<TValue>.FromDateTimeRange(item.DateRange))
+		}));
+		builder.AddAttribute(212, nameof(HxInputDateRangeInternal.ShowPredefinedDateRangesEffective), ShowPredefinedDateRangesEffective);
+		builder.AddAttribute(213, nameof(HxInputDateRangeInternal.ShowClearButtonEffective), ShowClearButtonEffective);
+		builder.AddAttribute(214, nameof(HxInputDateRangeInternal.MinDateEffective), MinDateEffective);
+		builder.AddAttribute(215, nameof(HxInputDateRangeInternal.MaxDateEffective), MaxDateEffective);
+		builder.AddAttribute(216, nameof(HxInputDateRangeInternal.FromCalendarDisplayMonth), FromCalendarDisplayMonth);
+		builder.AddAttribute(217, nameof(HxInputDateRangeInternal.ToCalendarDisplayMonth), ToCalendarDisplayMonth);
 		builder.AddAttribute(220, nameof(HxInputDateRangeInternal.CalendarDateCustomizationProviderEffective), CalendarDateCustomizationProviderEffective);
 		builder.AddAttribute(221, nameof(HxInputDateRangeInternal.TimeProviderEffective), TimeProviderEffective);
 
@@ -187,14 +202,14 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 		builder.CloseComponent();
 	}
 
-	public override ValueTask FocusAsync()
+	public async ValueTask FocusAsync()
 	{
 		if (_hxInputDateRangeInternalComponent is null)
 		{
 			throw new InvalidOperationException($"[{GetType().Name}] Unable to focus. The component reference is not available. You are most likely calling the method too early. The first render must complete before calling this method.");
 		}
 
-		return _hxInputDateRangeInternalComponent.FocusAsync();
+		await _hxInputDateRangeInternalComponent.FocusAsync();
 	}
 
 	protected override void BuildRenderValidationMessage(RenderTreeBuilder builder)
@@ -209,25 +224,26 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 
 	// For generating chips
 	/// <inheritdocs />
-	protected override string FormatValueAsString(DateTimeRange value)
+	protected override string FormatValueAsString(TValue value)
 	{
+		var range = DateRangeAdapter<TValue>.ToDateTimeRange(value);
 		string from = null;
 		string to = null;
 
-		if (value.StartDate != null)
+		if (range.StartDate != null)
 		{
-			from = StringLocalizer["From"] + " " + value.StartDate.Value.ToShortDateString();
+			from = StringLocalizer["From"] + " " + range.StartDate.Value.ToShortDateString();
 		}
 
-		if (value.EndDate != null)
+		if (range.EndDate != null)
 		{
-			to = StringLocalizer["To"] + " " + value.EndDate.Value.ToShortDateString();
+			to = StringLocalizer["To"] + " " + range.EndDate.Value.ToShortDateString();
 		}
 
 		return String.Join(" ", from, to);
 	}
 
-	protected override bool TryParseValueFromString(string value, [MaybeNullWhen(false)] out DateTimeRange result, [NotNullWhen(false)] out string validationErrorMessage)
+	protected override bool TryParseValueFromString(string value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string validationErrorMessage)
 	{
 		throw new NotSupportedException();
 	}
@@ -251,6 +267,17 @@ public class HxInputDateRange : HxInputBase<DateTimeRange>, IInputWithSize
 		var message = !String.IsNullOrEmpty(ToParsingErrorMessage)
 			? ToParsingErrorMessage
 			: StringLocalizer["ToParsingErrorMessage"];
+		return String.Format(message, DisplayName ?? Label ?? FieldIdentifier.FieldName);
+	}
+
+	/// <summary>
+	/// Returns message for validation error when "from" date is greater than "to" date.
+	/// </summary>
+	protected virtual string GetDateOrderErrorMessage()
+	{
+		var message = !String.IsNullOrEmpty(DateOrderErrorMessage)
+			? DateOrderErrorMessage
+			: StringLocalizer["DateOrderErrorMessage"];
 		return String.Format(message, DisplayName ?? Label ?? FieldIdentifier.FieldName);
 	}
 }

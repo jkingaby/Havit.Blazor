@@ -3,6 +3,8 @@ using Microsoft.JSInterop;
 
 namespace Havit.Blazor.Components.Web.Bootstrap.Internal;
 
+#pragma warning disable BL0016 // JS interop call is not guarded with a try/catch block: JS interop exceptions are intentionally propagated to the caller (public methods) or to the renderer (lifecycle methods); disposal handles JSDisconnectedException separately.
+
 public partial class HxMultiSelectInternal<TValue, TItem> : IAsyncDisposable
 {
 	[Parameter] public string InputId { get; set; }
@@ -207,7 +209,7 @@ public partial class HxMultiSelectInternal<TValue, TItem> : IAsyncDisposable
 
 		bool DefaultFilterPredicate(TItem item, string filter)
 		{
-			return string.IsNullOrEmpty(filter) || TextSelector(item).Contains(filter, StringComparison.OrdinalIgnoreCase);
+			return string.IsNullOrEmpty(filter) || SelectorHelpers.GetText(TextSelector, item).Contains(filter, StringComparison.OrdinalIgnoreCase);
 		}
 	}
 
@@ -229,6 +231,32 @@ public partial class HxMultiSelectInternal<TValue, TItem> : IAsyncDisposable
 		}
 		await _inputElementReference.FocusAsync();
 		_isShown = true;
+	}
+
+	/// <summary>
+	/// Shows the dropdown.
+	/// </summary>
+	public async Task ShowDropdownAsync()
+	{
+		await EnsureJsModuleAsync();
+		if (_disposed)
+		{
+			return;
+		}
+		await _jsModule.InvokeVoidAsync("show", _elementReference);
+	}
+
+	/// <summary>
+	/// Hides the dropdown.
+	/// </summary>
+	public async Task HideDropdownAsync()
+	{
+		await EnsureJsModuleAsync();
+		if (_disposed)
+		{
+			return;
+		}
+		await _jsModule.InvokeVoidAsync("hide", _elementReference);
 	}
 
 	/// <summary>

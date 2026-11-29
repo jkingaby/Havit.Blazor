@@ -1,6 +1,5 @@
 ﻿using Havit.Blazor.Components.Web.Infrastructure;
 using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.Extensions.Localization;
 
 namespace Havit.Blazor.Components.Web.Bootstrap;
 
@@ -24,7 +23,8 @@ public partial class HxButton : ComponentBase, ICascadeEnabledComponent
 			Color = ThemeColor.None,
 			CssClass = null,
 			Outline = false,
-			Icon = null
+			Icon = null,
+			TooltipSettings = new TooltipSettings()
 		};
 	}
 
@@ -101,6 +101,11 @@ public partial class HxButton : ComponentBase, ICascadeEnabledComponent
 	[Parameter] public string IconCssClass { get; set; }
 	protected string IconCssClassEffective => IconCssClass ?? GetSettings()?.IconCssClass ?? GetDefaults().IconCssClass;
 
+	/// <summary>
+	/// Defines the <c>aria-label</c> of the button. Should be used to provide an accessible name for icon-only buttons.
+	/// </summary>
+	[Parameter] public string AriaLabel { get; set; }
+
 	/// <inheritdoc cref="ICascadeEnabledComponent.Enabled" />
 	[Parameter] public bool? Enabled { get; set; }
 
@@ -128,7 +133,7 @@ public partial class HxButton : ComponentBase, ICascadeEnabledComponent
 	/// <summary>
 	/// Tooltip placement.
 	/// </summary>
-	[Parameter] public TooltipPlacement TooltipPlacement { get; set; }
+	[Parameter] public TooltipPlacement? TooltipPlacement { get; set; }
 
 	/// <summary>
 	/// Custom CSS class to render with the tooltip.
@@ -145,6 +150,12 @@ public partial class HxButton : ComponentBase, ICascadeEnabledComponent
 	/// If set, the <c>span</c> wrapper will be rendered no matter whether the <see cref="Tooltip"/> text is set or not.
 	/// </summary>
 	[Parameter] public string TooltipWrapperCssClass { get; set; }
+
+	/// <summary>
+	/// Tooltip settings (overrides <see cref="ButtonSettings.TooltipSettings"/>, overridden by individual Tooltip* parameters).
+	/// </summary>
+	[Parameter] public TooltipSettings TooltipSettings { get; set; }
+	protected TooltipSettings TooltipSettingsEffective => TooltipSettings ?? GetSettings()?.TooltipSettings ?? GetDefaults().TooltipSettings;
 
 	/// <summary>
 	/// Raised after the button is clicked.
@@ -240,8 +251,19 @@ public partial class HxButton : ComponentBase, ICascadeEnabledComponent
 		if (!clickInProgress || !SingleClickProtection)
 		{
 			clickInProgress = true;
-			await HandleClickCore(mouseEventArgs);
-			clickInProgress = false;
+			try
+			{
+				await HandleClickCore(mouseEventArgs);
+			}
+			finally
+			{
+				clickInProgress = false;
+				// Not redundant (BL0012): ComponentBase does not re-render after a failed or canceled event handler,
+				// the button would stay disabled (#1634).
+#pragma warning disable BL0012 // StateHasChanged is unnecessary
+				StateHasChanged();
+#pragma warning restore BL0012
+			}
 		}
 	}
 
@@ -264,7 +286,11 @@ public partial class HxButton : ComponentBase, ICascadeEnabledComponent
 		{
 			Contract.Requires<InvalidOperationException>(EditContextEffective != null, $"[{this.GetType().Name}] To use {nameof(OnValidClick)}/{nameof(OnInvalidClick)}, {nameof(EditContext)} must be supplied as a cascading value or explicit parameter.");
 
-			var isValid = EditContextEffective.Validate(); // Original .NET comment: This will likely become ValidateAsync later
+#if NET11_0_OR_GREATER
+			var isValid = await EditContextEffective.ValidateAsync();
+#else
+			var isValid = EditContextEffective.Validate();
+#endif
 
 			if (isValid && OnValidClick.HasDelegate)
 			{

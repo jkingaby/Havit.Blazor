@@ -1,7 +1,7 @@
-﻿@attribute [Route("/components/" + nameof(HxGrid))]
+@attribute [Route("/components/" + nameof(HxGrid))]
 @attribute [Route("/components/" + nameof(HxGridColumn<object>))]
 
-<ComponentApiDoc Type="typeof(HxGrid<TItem>)">
+<ApiDoc Type="typeof(HxGrid<TItem>)">
 	<MainContent>
 
 		<DocHeading Title="Basic usage" />
@@ -56,12 +56,12 @@
 
 		<DocHeading Title="Refreshing data" Id="RefreshData" />
 		<p>
-			To refresh data in the grid, such as when there's a change in the filter being applied,
-			use the <code>gridComponent.RefreshDataAsync()</code> method.
-			This action informs the grid to request updated data from the <code>DataProvider</code>.
+			To refresh the grid's data—such as after changing a filter—call <code>gridComponent.RefreshDataAsync()</code>.
+			This method instructs the grid to retrieve updated data from its <code>DataProvider</code>.
+			To reset the grid's position (page, scroll, etc.) when refreshing,
+			use <code>gridComponent.RefreshDataAsync(GridStateResetOptions.ResetPosition)</code> overload.
 		</p>
 		<Demo Type="typeof(HxGrid_Demo_RefreshData)" />
-
 
 		<DocHeading Title="Empty data" />
 		<p>
@@ -69,8 +69,6 @@
 			If you do not set your own content, the <code>&lt;HxGridDefaultEmptyDataTemplateContent /&gt;</code> is used.
 		</p>
 		<Demo Type="typeof(HxGrid_Demo_EmptyData)" />
-
-
 
 		<DocHeading Title="Content navigation modes" />
 		<p>
@@ -172,10 +170,13 @@
 		<DocHeading Title="Filtering from headers" Id="header-filtering" />
 		<p>
 			Set up filtering for individual columns by integrating your filtering interface
-			into the <code>HeaderTemplate</code> of each column.
+			into the <code>HeaderFilterTemplate</code> of each column.
+			Use <code>HeaderTemplate</code> for the header content (for example sortable caption),
+			and <code>HeaderFilterTemplate</code> for filter inputs.
 			Then, apply the filters to the data within the <code>DataProvider</code>
 			based on the input values.
 		</p>
+
 		<Demo Type="typeof(HxGrid_Demo_HeaderFiltering)" />
 
 
@@ -207,21 +208,21 @@
 	</MainContent>
 
 	<CssVariables>
-		<ComponentApiDocCssVariable Name="--hx-grid-button-hover-background" Default="var(--bs-secondary-bg)">
+		<ApiDocCssVariable Name="--hx-grid-button-hover-background" Default="var(--bs-secondary-bg)">
 			Grid button background color on hover.
-		</ComponentApiDocCssVariable>
-		<ComponentApiDocCssVariable Name="--hx-grid-button-border-radius" Default=".25rem">
+		</ApiDocCssVariable>
+		<ApiDocCssVariable Name="--hx-grid-button-border-radius" Default=".25rem">
 			Grid button border radius.
-		</ComponentApiDocCssVariable>
-		<ComponentApiDocCssVariable Name="--hx-grid-sorted-icon-color" Default="var(--bs-primary)">
+		</ApiDocCssVariable>
+		<ApiDocCssVariable Name="--hx-grid-sorted-icon-color" Default="var(--bs-primary)">
 			Color of the sorted icon.
-		</ComponentApiDocCssVariable>
-		<ComponentApiDocCssVariable Name="--hx-grid-progress-indicator-color" Default="var(--bs-primary)">
+		</ApiDocCssVariable>
+		<ApiDocCssVariable Name="--hx-grid-progress-indicator-color" Default="var(--bs-primary)">
 			Color of the grid progress indicator line.
-		</ComponentApiDocCssVariable>
+		</ApiDocCssVariable>
 	</CssVariables>
-</ComponentApiDoc>
+</ApiDoc>
 
-<ComponentApiDoc Type="typeof(HxGridColumn<TItem>)" />
-<ComponentApiDoc Type="typeof(HxContextMenuGridColumn<TItem>)" />
-<ComponentApiDoc Type="typeof(HxGridEmptyDataTemplateDefaultContent)" />
+<ApiDoc Type="typeof(HxGridColumn<TItem>)" />
+<ApiDoc Type="typeof(HxContextMenuGridColumn<TItem>)" />
+<ApiDoc Type="typeof(HxGridEmptyDataTemplateDefaultContent)" />

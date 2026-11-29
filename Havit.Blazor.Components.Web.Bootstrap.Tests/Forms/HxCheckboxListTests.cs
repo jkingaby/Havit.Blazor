@@ -1,0 +1,116 @@
+namespace Havit.Blazor.Components.Web.Bootstrap.Tests.Forms;
+
+public class HxCheckboxListTests : BunitTestBase
+{
+	[Fact]
+	public void HxCheckboxList_Render_DisplaysItemsFromData()
+	{
+		// Arrange
+		var data = new List<string> { "Alpha", "Beta", "Gamma" };
+		List<string> selectedValues = new();
+
+		// Act
+		var cut = Render<HxCheckboxList<string, string>>(parameters => parameters
+			.Add(p => p.Data, data)
+			.Add(p => p.ItemTextSelector, item => item)
+			.Add(p => p.ItemValueSelector, item => item)
+			.Add(p => p.AutoSort, false)
+			.Bind(p => p.Value, selectedValues, newValue => selectedValues = newValue)
+		);
+
+		// Assert - All three items should be rendered as checkboxes
+		var checkboxInputs = cut.FindAll("input[type='checkbox']");
+		Assert.Equal(3, checkboxInputs.Count());
+
+		// Verify each item text is present in the rendered markup
+		Assert.Contains("Alpha", cut.Markup);
+		Assert.Contains("Beta", cut.Markup);
+		Assert.Contains("Gamma", cut.Markup);
+	}
+
+	[Fact]
+	public void HxCheckboxList_SelectMultiple_AllChecked()
+	{
+		// Arrange
+		var data = new List<string> { "Alpha", "Beta", "Gamma" };
+		List<string> selectedValues = new() { "Alpha", "Beta", "Gamma" };
+
+		// Act
+		var cut = Render<HxCheckboxList<string, string>>(parameters => parameters
+			.Add(p => p.Data, data)
+			.Add(p => p.ItemTextSelector, item => item)
+			.Add(p => p.ItemValueSelector, item => item)
+			.Add(p => p.AutoSort, false)
+			.Bind(p => p.Value, selectedValues, newValue => selectedValues = newValue)
+		);
+
+		// Assert - All checkboxes should be checked
+		var checkboxInputs = cut.FindAll("input[type='checkbox']");
+		Assert.Equal(3, checkboxInputs.Count());
+		foreach (var checkbox in checkboxInputs)
+		{
+			Assert.True(checkbox.HasAttribute("checked"), "All checkboxes should be checked when all values are selected.");
+		}
+	}
+
+	[Fact]
+	public void HxCheckboxList_DeselectItem_RemovesFromCollection()
+	{
+		// Arrange
+		var data = new List<string> { "Alpha", "Beta", "Gamma" };
+		List<string> selectedValues = new() { "Alpha", "Beta", "Gamma" };
+
+		var cut = Render<HxCheckboxList<string, string>>(parameters => parameters
+			.Add(p => p.Data, data)
+			.Add(p => p.ItemTextSelector, item => item)
+			.Add(p => p.ItemValueSelector, item => item)
+			.Add(p => p.AutoSort, false)
+			.Bind(p => p.Value, selectedValues, newValue => selectedValues = newValue)
+		);
+
+		// Act - Uncheck the second checkbox ("Beta")
+		var checkboxInputs = cut.FindAll("input[type='checkbox']");
+		checkboxInputs[1].Change(false);
+
+		// Assert - "Beta" should be removed from the selected values
+		Assert.Equal(2, selectedValues.Count());
+		Assert.Contains("Alpha", selectedValues);
+		Assert.DoesNotContain("Beta", selectedValues);
+		Assert.Contains("Gamma", selectedValues);
+	}
+
+	[Fact]
+	public void HxCheckboxList_BoundValue_MatchesSelection()
+	{
+		// Arrange
+		var data = new List<string> { "Alpha", "Beta", "Gamma" };
+		List<string> selectedValues = new();
+
+		var cut = Render<HxCheckboxList<string, string>>(parameters => parameters
+			.Add(p => p.Data, data)
+			.Add(p => p.ItemTextSelector, item => item)
+			.Add(p => p.ItemValueSelector, item => item)
+			.Add(p => p.AutoSort, false)
+			.Bind(p => p.Value, selectedValues, newValue => selectedValues = newValue)
+		);
+
+		// Act - Check the first and third checkboxes
+		var checkboxInputs = cut.FindAll("input[type='checkbox']");
+		checkboxInputs[0].Change(true);
+
+		// Re-find after re-render
+		checkboxInputs = cut.FindAll("input[type='checkbox']");
+		checkboxInputs[2].Change(true);
+
+		// Assert - Bound value should contain "Alpha" and "Gamma"
+		Assert.Equal(2, selectedValues.Count());
+		Assert.Contains("Alpha", selectedValues);
+		Assert.Contains("Gamma", selectedValues);
+		Assert.DoesNotContain("Beta", selectedValues);
+
+		// Verify the component's Value property matches
+		Assert.Equal(2, cut.Instance.Value.Count());
+		Assert.Contains("Alpha", cut.Instance.Value);
+		Assert.Contains("Gamma", cut.Instance.Value);
+	}
+}

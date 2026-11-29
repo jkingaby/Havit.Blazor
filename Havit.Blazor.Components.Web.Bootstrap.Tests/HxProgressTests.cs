@@ -1,0 +1,95 @@
+namespace Havit.Blazor.Components.Web.Bootstrap.Tests;
+
+public class HxProgressTests : BunitTestBase
+{
+	[Fact]
+	public void HxProgress_Render_OutputsProgressContainer()
+	{
+		// Act
+		var cut = Render<HxProgress>();
+
+		// Assert
+		var progressDiv = cut.Find("div.progress");
+		Assert.NotNull(progressDiv);
+	}
+
+	[Fact]
+	public void HxProgressBar_Value_SetsCorrectWidth()
+	{
+		// Act
+		var cut = Render<HxProgress>(parameters => parameters
+			.AddChildContent<HxProgressBar>(bar => bar
+				.Add(b => b.Value, 50f)
+			)
+		);
+
+		// Assert
+		var progressBar = cut.Find("div.progress-bar");
+		Assert.Contains("width: 50%", progressBar.GetAttribute("style"));
+	}
+
+	[Fact]
+	public void HxProgressBar_Color_AppliesColorClass()
+	{
+		// Act
+		var cut = Render<HxProgress>(parameters => parameters
+			.AddChildContent<HxProgressBar>(bar => bar
+				.Add(b => b.Color, ThemeColor.Success)
+			)
+		);
+
+		// Assert
+		var progressBar = cut.Find("div.progress-bar");
+		Assert.True(progressBar.ClassList.Contains("bg-success"));
+	}
+
+	[Fact]
+	public void HxProgressBar_Striped_AppliesStripedClass()
+	{
+		// Act
+		var cut = Render<HxProgress>(parameters => parameters
+			.AddChildContent<HxProgressBar>(bar => bar
+				.Add(b => b.Striped, true)
+			)
+		);
+
+		// Assert
+		var progressBar = cut.Find("div.progress-bar");
+		Assert.True(progressBar.ClassList.Contains("progress-bar-striped"));
+	}
+
+	[Fact]
+	public void HxProgressBar_Label_DisplaysTextInBar()
+	{
+		// Arrange
+		const string labelText = "Loading...";
+
+		// Act
+		var cut = Render<HxProgress>(parameters => parameters
+			.AddChildContent<HxProgressBar>(bar => bar
+				.Add(b => b.Label, labelText)
+			)
+		);
+
+		// Assert
+		var progressBar = cut.Find("div.progress-bar");
+		Assert.Contains(labelText, progressBar.TextContent);
+	}
+
+	[Fact]
+	public void HxProgressBar_CustomMinMaxRange_CalculatesCorrectWidth()
+	{
+		// Act — regression for #813: HxProgressBar must work with custom MinValue/MaxValue range
+		var cut = Render<HxProgress>(parameters => parameters
+			.AddChildContent<HxProgressBar>(bar => bar
+				.Add(b => b.Value, 25f)
+				.Add(b => b.MinValue, 0f)
+				.Add(b => b.MaxValue, 50f)
+			)
+		);
+
+		// Assert — Value 25 in range [0, 50] should be 50% width
+		var progressBar = cut.Find("div.progress-bar");
+		Assert.Contains("width: 50%", progressBar.GetAttribute("style"));
+	}
+}

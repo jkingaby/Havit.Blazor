@@ -90,10 +90,30 @@ public class HxInputNumber<TValue> : HxInputBaseWithInputGroups<TValue>, IInputW
 	InputSize IInputWithSize.InputSizeEffective => InputSizeEffective;
 
 	/// <summary>
+	/// Input event used to bind the Value. Default is OnChange.
+	/// </summary>
+	[Parameter] public BindEvent BindEvent { get; set; } = BindEvent.OnChange;
+
+	/// <summary>
 	/// Determines whether all the content within the input field is automatically selected when it receives focus.
 	/// </summary>
 	[Parameter] public bool? SelectOnFocus { get; set; }
 	protected bool SelectOnFocusEffective => SelectOnFocus ?? GetSettings()?.SelectOnFocus ?? GetDefaults()?.SelectOnFocus ?? throw new InvalidOperationException(nameof(SelectOnFocus) + " default for " + nameof(HxInputNumber) + " has to be set.");
+
+	/// <summary>
+	/// When enabled, pasted values are normalized to contain only valid numeric characters.
+	/// Default is <c>true</c>.
+	/// </summary>
+	[Parameter] public bool? SmartPaste { get; set; }
+	protected bool SmartPasteEffective => SmartPaste ?? GetSettings()?.SmartPaste ?? GetDefaults()?.SmartPaste ?? throw new InvalidOperationException(nameof(SmartPaste) + " default for " + nameof(HxInputNumber) + " has to be set.");
+
+	/// <summary>
+	/// When enabled, the input may provide an optimized keyboard experience for numeric entry.
+	/// Currently, this means whenever a minus key is pressed, the sign of the number is toggled.
+	/// Default is <c>true</c>.
+	/// </summary>
+	[Parameter] public bool? SmartKeyboard { get; set; }
+	protected bool SmartKeyboardEffective => SmartKeyboard ?? GetSettings()?.SmartKeyboard ?? GetDefaults()?.SmartKeyboard ?? throw new InvalidOperationException(nameof(SmartKeyboard) + " default for " + nameof(HxInputNumber) + " has to be set.");
 
 	/// <inheritdoc cref="Bootstrap.LabelType" />
 	[Parameter] public LabelType? LabelType { get; set; }
@@ -130,6 +150,12 @@ public class HxInputNumber<TValue> : HxInputBaseWithInputGroups<TValue>, IInputW
 	/// Gets effective value for Decimals (when not set gets 0 for integer types and 2 for floating point types.
 	/// </summary>
 	protected virtual int DecimalsEffective => Decimals ?? (IsTValueIntegerType ? 0 : 2);
+
+	/// <summary>
+	/// The input ElementReference.
+	/// Can be <c>null</c>. 
+	/// </summary>
+	protected ElementReference InputElement { get; set; }
 
 	[Inject] private protected IStringLocalizer<HxInputNumber> StringLocalizer { get; set; }
 
@@ -190,30 +216,38 @@ public class HxInputNumber<TValue> : HxInputBaseWithInputGroups<TValue>, IInputW
 		}
 		if (inputMode is not null)
 		{
-			builder.AddAttribute(1001, "inputmode", inputMode.Value.ToString("f").ToLower());
+			builder.AddAttribute(1001, "inputmode", inputMode.Value.ToString("f").ToLowerInvariant());
 		}
 
 		if (SelectOnFocusEffective)
 		{
-			builder.AddAttribute(1002, "onfocus", "this.select();");
+			builder.AddAttribute(1002, "data-hx-select-on-focus");
 		}
-		builder.AddAttribute(1003, "onchange", EventCallback.Factory.CreateBinder<string>(this, value => CurrentValueAsString = value, CurrentValueAsString));
+		builder.AddAttribute(1003, BindEvent.ToEventName(), EventCallback.Factory.CreateBinder<string>(this, value => CurrentValueAsString = value, CurrentValueAsString));
 		builder.SetUpdatesAttributeName("value");
 
-		// Normalization of pasted value (applied only if the pasted value differs from the normalized value)
-		// - If we cancel the original paste event, Blazor does not recognize the change, so we fire change event manually.
-		// - This is kind of hack and causes the input to behave slightly differently when normalizing the value (the value is accepted immediately, not after the user leaves the input)
-		// - If this turns out to be a problem, we will have to implement the normalization in the Blazor-handled @onpaste event
-		builder.AddAttribute(1004, "onpaste", @"var clipboardValue = event.clipboardData.getData('text/plain'); var normalizedValue = clipboardValue.replace(/[^\d.,\-eE]/g, ''); if (+clipboardValue != +normalizedValue) { this.value = normalizedValue; this.dispatchEvent(new Event('change')); return false; }");
-		builder.SetUpdatesAttributeName("value");
+		// The behavior is implemented in HxInputNumber.js (delegated event listeners, inline event handlers are not allowed by a strict Content Security Policy, #1730).
+		if (SmartPasteEffective)
+		{
+			// Normalization of pasted value (applied only if the pasted value differs from the normalized value)
+			// - This is kind of hack and causes the input to behave slightly differently when normalizing the value (the value is accepted immediately, not after the user leaves the input)
+			// - If this turns out to be a problem, we will have to implement the normalization in the Blazor-handled @onpaste event
+			builder.AddAttribute(1005, "data-hx-input-number-smart-paste");
+		}
 
-		builder.AddEventStopPropagationAttribute(1004, "onclick", true);
+		if (SmartKeyboardEffective)
+		{
+			// When the user presses '-' key, we toggle the sign of the value.
+			builder.AddAttribute(1006, "data-hx-input-number-smart-keyboard");
+		}
+
+		builder.AddEventStopPropagationAttribute(1008, "onclick", true);
 
 		// The counting of sequence values violates all general recommendations.
 		// We want the value of HxInputNumber to be updated (re-rendered) when the user input changes, even if FormatValueAsString(Value) hasn't changed.
 		// For instance, if a value like "1.00" is displayed and a user modifies it to "1.0", FormatValueAsString(Value) won't change,
 		// and the attribute won't be re-rendered, so the user input stays at "1.0".
-		// To address this issue, we use sequence values starting from 1006. This forces Blazor to update the value anyway (due to the sequence change).
+		// To address this issue, we use sequence values starting from 1100. This forces Blazor to update the value anyway (due to the sequence change).
 		// However, we adjust the sequence only if we want to enforce the re-rendering. Otherwise, the component would update continuously.
 		checked
 		{
@@ -222,7 +256,7 @@ public class HxInputNumber<TValue> : HxInputBaseWithInputGroups<TValue>, IInputW
 				_valueSequenceOffset++;
 				forceRenderValue = false;
 			}
-			builder.AddAttribute(1006 + _valueSequenceOffset, "value", CurrentValueAsString);
+			builder.AddAttribute(1100 + _valueSequenceOffset, "value", CurrentValueAsString);
 		}
 		builder.AddElementReferenceCapture(Int32.MaxValue, elementReference => InputElement = elementReference);
 
@@ -386,4 +420,9 @@ public class HxInputNumber<TValue> : HxInputBaseWithInputGroups<TValue>, IInputW
 		}
 		return String.Format(message, DisplayName ?? Label ?? FieldIdentifier.FieldName);
 	}
+
+	/// <summary>
+	/// Focuses the input number.
+	/// </summary>
+	public async ValueTask FocusAsync() => await InputElement.FocusOrThrowAsync(this);
 }

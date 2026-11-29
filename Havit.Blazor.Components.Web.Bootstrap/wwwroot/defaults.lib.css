@@ -1,4 +1,4 @@
-:root, 
+:root,
 [data-bs-theme=dark] {
 	/* HxAutosuggest */
 	--hx-autosuggest-input-close-icon-opacity: 						.25;
@@ -43,7 +43,7 @@
 	--hx-sidebar-subitem-margin: 									0 0 0 2rem;
 	--hx-sidebar-header-padding: 									1rem;
 	--hx-sidebar-body-padding: 										0 1rem 1rem 1rem;
-	--hx-sidebar-body-nav-gap: 										.25rem;														
+	--hx-sidebar-body-nav-gap: 										.25rem;
 	--hx-sidebar-brand-logo-width: 									2.5rem;
 	--hx-sidebar-brand-logo-height: 								2.5rem;
 	--hx-sidebar-brand-shortname-width: 							2.5rem;
@@ -79,7 +79,7 @@
 	--hx-chip-list-chip-remove-btn-opacity: 						.75;
 	--hx-chip-list-chip-reset-btn-padding: 							.45em .75em;
 	--hx-chip-list-chip-label-font-weight: 							400;
-	--hx-chip-list-chip-label-opacity: 								.75;
+	--hx-chip-list-chip-label-opacity: 								1; /* 1 cause the contrast is not accessible in the default themes*/
     --hx-chip-list-gap:												.25rem;
 
 	/* HxContextMenu */
@@ -87,7 +87,7 @@
 	--hx-context-menu-button-border: 								unset;
 	--hx-context-menu-button-border-radius: 						var(--bs-border-radius-sm);
 	--hx-context-menu-button-padding: 								0 .25rem;
-	--hx-context-menu-button-hover-background: 						var(--bs-secondary-bg);
+	--hx-context-menu-button-hover-background: 						rgba(var(--bs-emphasis-color-rgb), .1);
 	--hx-context-menu-button-font-size:								inherit;
 	--hx-context-menu-item-icon-margin: 							0 .5rem 0 0;
 
@@ -149,6 +149,7 @@
 
 	/* ListLayout */
 	--hx-list-layout-table-font-size: 								.875rem;
+	--hx-list-layout-header-gap:									.5rem;
 
 	/* HxMultiSelect */
 	--hx-multi-select-background-color: 							var(--bs-body-bg);
@@ -195,7 +196,7 @@
 	--hx-progress-indicator-spinner-color: 							var(--bs-primary);
 
 	/* HxToastContainer */
-	--hx-toast-container-margin: 									.5rem;
+	--hx-toast-container-padding: 									.5rem;
 
 	/* HxSearchBox */
 	--hx-search-box-item-icon-margin: 								0 .5rem 0 0;
@@ -219,4 +220,10 @@ form {
 
 form > .hx-button {
 	align-self: start;
+}
+
+/* HxTabPanel - restore pointer cursor on tab headers (role="tab" overrides the default role="button" on HxNavLink, so Bootstrap's [role=button]{cursor:pointer} no longer applies). */
+/* TODO V6: Drop this rule. With "bring your own markup" tabs will use <button> elements with OnClick handler, which have a pointer cursor by default. */
+.hx-tab-panel .nav-link {
+	cursor: pointer;
 }

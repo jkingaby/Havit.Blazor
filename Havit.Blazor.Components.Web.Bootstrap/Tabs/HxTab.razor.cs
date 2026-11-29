@@ -74,7 +74,7 @@ public partial class HxTab : ComponentBase, ICascadeEnabledComponent
 	protected virtual Task InvokeOnTabActivatedAsync() => OnTabActivated.InvokeAsync();
 
 	/// <summary>
-	/// Raised when the tab is deactivated (another tab is activates or when <see cref="HxTabPanel"/> is disposed).
+	/// Raised when the tab is deactivated (another tab is activated).
 	/// </summary>
 	[Parameter] public EventCallback OnTabDeactivated { get; set; }
 	/// <summary>
@@ -86,6 +86,13 @@ public partial class HxTab : ComponentBase, ICascadeEnabledComponent
 	/// Cascading parameter to register the tab in <see cref="HxTabPanel"/>.
 	/// </summary>
 	[CascadingParameter] protected HxTabPanel ParentTabPanel { get; set; }
+
+	protected override void OnParametersSet()
+	{
+		base.OnParametersSet();
+
+		Contract.Requires<InvalidOperationException>(ParentTabPanel is not null, $"{nameof(HxTab)} has to be placed inside {nameof(HxTabPanel)}.");
+	}
 
 	internal async Task NotifyActivatedAsync()
 	{

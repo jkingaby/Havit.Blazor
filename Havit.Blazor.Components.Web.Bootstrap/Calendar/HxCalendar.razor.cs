@@ -119,7 +119,9 @@ public partial class HxCalendar
 
 	protected TimeProvider TimeProviderEffective => TimeProvider ?? GetSettings()?.TimeProvider ?? GetDefaults()?.TimeProvider ?? TimeProviderFromServices;
 
-	private CultureInfo Culture => CultureInfo.CurrentUICulture;
+	private CultureInfo UICulture => CultureInfo.CurrentUICulture;
+	private CultureInfo Culture => CultureInfo.CurrentCulture;
+
 	private DayOfWeek FirstDayOfWeek => Culture.DateTimeFormat.FirstDayOfWeek;
 	protected DateTime DisplayMonthFirstDay => new DateTime(DisplayMonth.Year, DisplayMonth.Month, 1);
 	protected DateTime FirstDayToDisplay
@@ -142,6 +144,22 @@ public partial class HxCalendar
 
 	private RenderData _renderData;
 	private DateTime? _lastKnownValue;
+	private DateTime _lastKnownDisplayMonth;
+	private bool _lastKnownDisplayMonthChanged;
+	private DateTime? _navigatedDisplayMonth;
+
+	public override Task SetParametersAsync(ParameterView parameters)
+	{
+		// DisplayMonth is also changed by the component itself, therefore we track the changes of the incoming parameter value
+		_lastKnownDisplayMonthChanged = false;
+		if (parameters.TryGetValue(nameof(DisplayMonth), out DateTime displayMonth))
+		{
+			_lastKnownDisplayMonthChanged = _lastKnownDisplayMonth != displayMonth;
+			_lastKnownDisplayMonth = displayMonth;
+		}
+
+		return base.SetParametersAsync(parameters);
+	}
 
 	protected override async Task OnParametersSetAsync()
 	{
@@ -150,17 +168,32 @@ public partial class HxCalendar
 		bool lastKnownValueChanged = _lastKnownValue != Value;
 		_lastKnownValue = Value;
 
-		// whenever the value is changed from outside, we set the display month to the value month
-		if (DisplayMonth == default || lastKnownValueChanged)
+		// the month the user navigated to is kept until the value or the display month is changed from outside
+		// (a re-render of the parent would otherwise overwrite it with the original display month)
+		if (lastKnownValueChanged || _lastKnownDisplayMonthChanged)
 		{
-			if (Value != null)
+			_navigatedDisplayMonth = null;
+		}
+
+		if (_navigatedDisplayMonth != null)
+		{
+			DisplayMonth = _navigatedDisplayMonth.Value;
+			// keep the navigated month within the (possibly changed) MinDate/MaxDate
+			await SetDisplayMonthAsync(_navigatedDisplayMonth.Value, limitDisplayMonthByMinMaxDateEffective: true);
+			_navigatedDisplayMonth = DisplayMonth;
+		}
+		// whenever the value is changed from outside, we set the display month to the value month
+		else if (Value != null)
+		{
+			if ((DisplayMonth == default) || lastKnownValueChanged)
 			{
 				await SetDisplayMonthAsync(Value.Value);
 			}
-			else
-			{
-				await SetDisplayMonthAsync(TimeProviderEffective.GetLocalNow().Date, limitDisplayMonthByMinMaxDateEffective: true);
-			}
+		}
+		// when the value is cleared, we display today unless the display month is changed from outside at the same time
+		else if ((DisplayMonth == default) || (lastKnownValueChanged && !_lastKnownDisplayMonthChanged))
+		{
+			await SetDisplayMonthAsync(TimeProviderEffective.GetLocalNow().Date, limitDisplayMonthByMinMaxDateEffective: true);
 		}
 
 		UpdateRenderData();
@@ -181,7 +214,7 @@ public partial class HxCalendar
 		_renderData = new RenderData();
 		_renderData.DaysOfWeek = new List<string>(7);
 
-		string[] dayNames = Culture.DateTimeFormat.AbbreviatedDayNames;
+		string[] dayNames = UICulture.DateTimeFormat.AbbreviatedDayNames;
 		DayOfWeek firstDayOfWeek = FirstDayOfWeek;
 
 		DateTime minDateEffective = MinDateEffective;
@@ -199,7 +232,7 @@ public partial class HxCalendar
 			_renderData.DaysOfWeek.Add(dayNames[((int)firstDayOfWeek + i) % 7]);
 		}
 
-		_renderData.Months = Culture.DateTimeFormat.MonthNames.Take(12) // returns 13 items, see https://docs.microsoft.com/en-us/dotnet/api/system.globalization.datetimeformatinfo.monthnames
+		_renderData.Months = UICulture.DateTimeFormat.MonthNames.Take(12) // returns 13 items, see https://docs.microsoft.com/en-us/dotnet/api/system.globalization.datetimeformatinfo.monthnames
 			.Select((name, index) => new MonthData
 			{
 				Index = index,
@@ -248,7 +281,7 @@ public partial class HxCalendar
 			_renderData.Weeks.Add(weekData);
 		}
 
-		_renderData.PreviousMonthEnabled = minDateEffective < DisplayMonth; // DisplayMonth is always the first fay of month
+		_renderData.PreviousMonthEnabled = minDateEffective < new DateTime(DisplayMonth.Year, DisplayMonth.Month, 1);
 		_renderData.NextMonthEnabled = maxDateEffective > new DateTime(DisplayMonth.Year, DisplayMonth.Month, DateTime.DaysInMonth(DisplayMonth.Year, DisplayMonth.Month));
 	}
 
@@ -268,6 +301,8 @@ public partial class HxCalendar
 
 	private async Task SetDisplayMonthAsync(DateTime newDisplayMonth, bool limitDisplayMonthByMinMaxDateEffective = false)
 	{
+		newDisplayMonth = new DateTime(newDisplayMonth.Year, newDisplayMonth.Month, 1);
+
 		if (limitDisplayMonthByMinMaxDateEffective)
 		{
 			newDisplayMonth = new[] { newDisplayMonth, new DateTime(MinDateEffective.Year, MinDateEffective.Month, 1) }.Max();
@@ -281,32 +316,33 @@ public partial class HxCalendar
 		}
 	}
 
+	private async Task NavigateToDisplayMonthAsync(DateTime newDisplayMonth)
+	{
+		_navigatedDisplayMonth = newDisplayMonth;
+		await SetDisplayMonthAsync(newDisplayMonth);
+		UpdateRenderData();
+	}
+
 	private async Task HandlePreviousMonthClickAsync()
 	{
-		var previousMonth = DisplayMonth.AddMonths(-1);
-		await SetDisplayMonthAsync(previousMonth);
-		UpdateRenderData();
+		await NavigateToDisplayMonthAsync(DisplayMonth.AddMonths(-1));
 	}
 
 	private async Task HandleNextMonthClickAsync()
 	{
-		var nextMonth = DisplayMonth.AddMonths(1);
-		await SetDisplayMonthAsync(nextMonth);
-		UpdateRenderData();
+		await NavigateToDisplayMonthAsync(DisplayMonth.AddMonths(1));
 	}
 
 	private async Task HandleYearChangeAsync(ChangeEventArgs changeEventArgs)
 	{
 		int year = int.Parse((string)changeEventArgs.Value);
-		await SetDisplayMonthAsync(new DateTime(year, DisplayMonth.Month, 1));
-		UpdateRenderData();
+		await NavigateToDisplayMonthAsync(new DateTime(year, DisplayMonth.Month, 1));
 	}
 
 	private async Task HandleMonthChangeAsync(ChangeEventArgs changeEventArgs)
 	{
 		int monthIndex = int.Parse((string)changeEventArgs.Value);
-		await SetDisplayMonthAsync(new DateTime(DisplayMonth.Year, monthIndex + 1, 1));
-		UpdateRenderData();
+		await NavigateToDisplayMonthAsync(new DateTime(DisplayMonth.Year, monthIndex + 1, 1));
 	}
 
 	private async Task HandleDayClickAsync(DayData day)

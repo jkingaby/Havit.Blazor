@@ -2,15 +2,13 @@
 using System.Linq.Expressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-
 namespace Havit.Blazor.Components.Web.Bootstrap.Tests.Forms;
 
-[TestClass]
 public class HxInputTextTests : BunitTestBase
 {
-	[TestMethod]
+	[Fact]
 	public void HxInputText_BindingToArrayOfString_Issue874()
 	{
 		// Arrange
@@ -29,10 +27,10 @@ public class HxInputTextTests : BunitTestBase
 		var cut = Render(componentRenderer);
 
 		// Assert			
-		Assert.IsFalse(cut.Markup.Contains("maxlength"));
+		Assert.DoesNotContain("maxlength", cut.Markup);
 	}
 
-	[TestMethod]
+	[Fact]
 	public void HxInputText_BindingToListOfString_Issue874()
 	{
 		// Arrange
@@ -51,10 +49,10 @@ public class HxInputTextTests : BunitTestBase
 		var cut = Render(componentRenderer);
 
 		// Assert			
-		Assert.IsFalse(cut.Markup.Contains("maxlength"));
+		Assert.DoesNotContain("maxlength", cut.Markup);
 	}
 
-	[TestMethod]
+	[Fact]
 	public void HxInputText_BindingToArrayOfModel_Issue874()
 	{
 		// Arrange
@@ -73,10 +71,10 @@ public class HxInputTextTests : BunitTestBase
 		var cut = Render(componentRenderer);
 
 		// Assert			
-		Assert.IsTrue(cut.Markup.Contains("maxlength=\"100\""));
+		Assert.Contains("maxlength=\"100\"", cut.Markup);
 	}
 
-	[TestMethod]
+	[Fact]
 	public void HxInputText_BindingToListOfModel_Issue874()
 	{
 		// Arrange
@@ -95,12 +93,143 @@ public class HxInputTextTests : BunitTestBase
 		var cut = Render(componentRenderer);
 
 		// Assert			
-		Assert.IsTrue(cut.Markup.Contains("maxlength=\"100\""));
+		Assert.Contains("maxlength=\"100\"", cut.Markup);
+	}
+
+	[Fact]
+	public void HxInputText_TypeText_UpdatesBoundValue()
+	{
+		// Arrange
+		string currentValue = "";
+
+		RenderFragment componentRenderer = (RenderTreeBuilder builder) =>
+		{
+			builder.OpenComponent<HxInputText>(0);
+			builder.AddAttribute(1, "Value", currentValue);
+			builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, (value) => { currentValue = value; }));
+			builder.AddAttribute(3, "ValueExpression", (Expression<Func<string>>)(() => currentValue));
+			builder.CloseComponent();
+		};
+
+		var cut = Render(componentRenderer);
+
+		// Act
+		cut.Find("input").Change("Hello World");
+
+		// Assert
+		Assert.Equal("Hello World", currentValue);
+	}
+
+	[Fact]
+	public void HxInputText_RequiredEmpty_ShowsValidationError()
+	{
+		// Arrange
+		var model = new RequiredFormData { Name = "initial" };
+
+		RenderFragment componentRenderer = (RenderTreeBuilder builder) =>
+		{
+			builder.OpenComponent<EditForm>(0);
+			builder.AddAttribute(1, "Model", model);
+			builder.AddAttribute(2, "ChildContent", (RenderFragment<EditContext>)((context) => (builder2) =>
+			{
+				builder2.OpenComponent<DataAnnotationsValidator>(0);
+				builder2.CloseComponent();
+
+				builder2.OpenComponent<HxInputText>(1);
+				builder2.AddAttribute(2, "Value", model.Name);
+				builder2.AddAttribute(3, "ValueChanged", EventCallback.Factory.Create<string>(this, (value) => { model.Name = value; }));
+				builder2.AddAttribute(4, "ValueExpression", (Expression<Func<string>>)(() => model.Name));
+				builder2.CloseComponent();
+			}));
+			builder.CloseComponent();
+		};
+
+		var cut = Render(componentRenderer);
+
+		// Act
+		cut.Find("input").Change("");
+
+		// Assert
+		Assert.Equal("", model.Name);
+		Assert.Contains("invalid-feedback", cut.Markup);
+		Assert.Contains("Name is required.", cut.Markup);
+	}
+
+	[Fact]
+	public void HxInputText_ClearInput_ResetsValue()
+	{
+		// Arrange
+		string currentValue = "initial text";
+
+		RenderFragment componentRenderer = (RenderTreeBuilder builder) =>
+		{
+			builder.OpenComponent<HxInputText>(0);
+			builder.AddAttribute(1, "Value", currentValue);
+			builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, (value) => { currentValue = value; }));
+			builder.AddAttribute(3, "ValueExpression", (Expression<Func<string>>)(() => currentValue));
+			builder.CloseComponent();
+		};
+
+		var cut = Render(componentRenderer);
+
+		// Act
+		cut.Find("input").Change("");
+
+		// Assert
+		Assert.Equal("", currentValue);
+	}
+
+	[Fact]
+	public void HxInputText_Placeholder_DisplayedWhenEmpty()
+	{
+		// Arrange
+		string currentValue = "";
+
+		RenderFragment componentRenderer = (RenderTreeBuilder builder) =>
+		{
+			builder.OpenComponent<HxInputText>(0);
+			builder.AddAttribute(1, "Value", currentValue);
+			builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, (value) => { currentValue = value; }));
+			builder.AddAttribute(3, "ValueExpression", (Expression<Func<string>>)(() => currentValue));
+			builder.AddAttribute(4, "Placeholder", "Enter your name");
+			builder.CloseComponent();
+		};
+
+		// Act
+		var cut = Render(componentRenderer);
+
+		// Assert
+		Assert.Equal("Enter your name", cut.Find("input").GetAttribute("placeholder"));
 	}
 
 	private record FormData
 	{
 		[MaxLength(100)]
 		public string StringValue { get; set; }
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void HxInputText_SelectOnFocus_RendersMarkerAttributeWithoutInlineEventHandler_Issue1730(bool selectOnFocus)
+	{
+		// Arrange
+		string currentValue = "test";
+
+		// Act
+		var cut = Render<HxInputText>(parameters => parameters
+			.Bind(p => p.Value, currentValue, newValue => currentValue = newValue)
+			.Add(p => p.SelectOnFocus, selectOnFocus));
+
+		// Assert
+		var input = cut.Find("input");
+		Assert.Equal(selectOnFocus, input.HasAttribute("data-hx-select-on-focus"));
+		Assert.False(input.HasAttribute("onfocus"));
+	}
+
+	private class RequiredFormData
+	{
+		[Required(ErrorMessage = "Name is required.")]
+		public string Name { get; set; }
 	}
 }

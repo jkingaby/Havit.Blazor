@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
 
 	<PropertyGroup>
-		<TargetFramework>net9.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<AssemblyName>Havit.Blazor.Documentation</AssemblyName>
 		<RootNamespace>Havit.Blazor.Documentation</RootNamespace>
 		<ImplicitUsings>enable</ImplicitUsings>
@@ -19,6 +19,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<ProjectReference Include="..\Havit.Blazor.ApplicationInsights\Havit.Blazor.ApplicationInsights.csproj" />
 		<ProjectReference Include="..\Havit.Blazor.Components.Web.Bootstrap.Smart\Havit.Blazor.Components.Web.Bootstrap.Smart.csproj" />
 		<ProjectReference Include="..\Havit.Blazor.Components.Web.Bootstrap\Havit.Blazor.Components.Web.Bootstrap.csproj" />
 		<ProjectReference Include="..\Havit.Blazor.Components.Web.ECharts\Havit.Blazor.Components.Web.ECharts.csproj" />
@@ -27,11 +28,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Watch Remove="xmldoc\*.xml" />
+		<Watch Remove="XmlDoc\*.xml" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<EmbeddedResource Include="xmldoc\*.xml" />
+		<EmbeddedResource Include="XmlDoc\*.xml" />
 	</ItemGroup>
 
 	<ItemGroup>

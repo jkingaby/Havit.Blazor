@@ -37,7 +37,7 @@ public abstract class HxInputBase<TValue> : InputBase<TValue>, ICascadeEnabledCo
 
 	/// <summary>
 	/// Specifies how the validation message should be displayed.<br/>
-	/// The default is <see cref="ValidationMessageMode.Regular"/>, you can override the application-wide default for all inputs in <see cref="HxInputBase.Defaults"/>.
+	/// The default is <see cref="ValidationMessageMode.Floating"/>, you can override the application-wide default for all inputs in <see cref="HxInputBase.Defaults"/>.
 	/// </summary>
 	[Parameter] public ValidationMessageMode? ValidationMessageMode { get; set; }
 	protected ValidationMessageMode ValidationMessageModeEffective => ValidationMessageMode ?? GetSettings()?.ValidationMessageMode ?? GetDefaults().ValidationMessageMode ?? HxInputBase.Defaults?.ValidationMessageMode ?? throw new InvalidOperationException(nameof(ValidationMessageMode) + " default for " + nameof(HxInputBase<TValue>) + " has to be set.");
@@ -134,10 +134,14 @@ public abstract class HxInputBase<TValue> : InputBase<TValue>, ICascadeEnabledCo
 	protected string InputId { get; private set; }
 
 	/// <summary>
-	/// The input ElementReference.
-	/// Can be <c>null</c>. 
+	/// The ID of the hint element (container).
 	/// </summary>
-	protected ElementReference InputElement { get; set; }
+	protected string HintId { get; private set; }
+
+	/// <summary>
+	/// The ID of the validation message element (container).
+	/// </summary>
+	protected string ValidationMessageId { get; private set; }
 
 	/// <summary>
 	/// Elements rendering order.
@@ -184,6 +188,7 @@ public abstract class HxInputBase<TValue> : InputBase<TValue>, ICascadeEnabledCo
 	string IFormValueComponent.CoreCssClass => CoreCssClass;
 	string IFormValueComponent.CoreLabelCssClass => CoreLabelCssClass;
 	string IFormValueComponent.CoreHintCssClass => CoreHintCssClass;
+	string IFormValueComponent.HintId => HintId;
 	LabelValueRenderOrder IFormValueComponent.RenderOrder => RenderOrder;
 
 	private EditContext _autoCreatedEditContext;
@@ -233,6 +238,16 @@ public abstract class HxInputBase<TValue> : InputBase<TValue>, ICascadeEnabledCo
 		if (!String.IsNullOrEmpty(Label) || (LabelTemplate != null))
 		{
 			EnsureInputId();
+		}
+
+		if (!String.IsNullOrEmpty(Hint) || (HintTemplate != null))
+		{
+			EnsureHintId();
+		}
+
+		if (ValidationMessageModeEffective != Bootstrap.ValidationMessageMode.None)
+		{
+			EnsureValidationMessageId();
 		}
 
 		builder.OpenRegion(0);
@@ -309,6 +324,11 @@ public abstract class HxInputBase<TValue> : InputBase<TValue>, ICascadeEnabledCo
 			builder.AddAttribute(8, "placeholder", inputWithPlaceholder.Placeholder);
 		}
 
+		string ariaDescribedBy = String.Join(" ", HintId, ValidationMessageId).Trim();
+		if (!String.IsNullOrEmpty(ariaDescribedBy))
+		{
+			builder.AddAttribute(9, "aria-describedby", ariaDescribedBy);
+		}
 	}
 
 	/// <summary>
@@ -326,8 +346,9 @@ public abstract class HxInputBase<TValue> : InputBase<TValue>, ICascadeEnabledCo
 			{
 				builder.AddAttribute(2, nameof(HxValidationMessage<TValue>.EditContext), _autoCreatedEditContext);
 			}
-			builder.AddAttribute(3, nameof(HxValidationMessage<TValue>.For), ValueExpression);
-			builder.AddAttribute(4, nameof(HxValidationMessage<TValue>.Mode), ValidationMessageModeEffective);
+			builder.AddAttribute(3, nameof(HxValidationMessage<TValue>.Id), ValidationMessageId);
+			builder.AddAttribute(4, nameof(HxValidationMessage<TValue>.For), ValueExpression);
+			builder.AddAttribute(5, nameof(HxValidationMessage<TValue>.Mode), ValidationMessageModeEffective);
 			builder.CloseComponent();
 		}
 	}
@@ -418,26 +439,17 @@ public abstract class HxInputBase<TValue> : InputBase<TValue>, ICascadeEnabledCo
 	}
 
 	/// <summary>
-	/// Gives focus to the input element.
-	/// </summary>
-	public virtual async ValueTask FocusAsync()
-	{
-		if (EqualityComparer<ElementReference>.Default.Equals(InputElement, default))
-		{
-			throw new InvalidOperationException($"[{GetType().Name}] Unable to focus, {nameof(InputElement)} reference not available.  You are most likely calling the method too early. The first render must complete before calling this method.");
-		}
-		await InputElement.FocusAsync();
-	}
-
-	/// <summary>
 	/// Sets InputId to a random value when empty.
 	/// </summary>
-	protected void EnsureInputId()
+	protected void EnsureInputId() => InputId = EnsureElementIdValue(InputId);
+	protected void EnsureHintId() => HintId = EnsureElementIdValue(HintId);
+	protected void EnsureValidationMessageId() => ValidationMessageId = EnsureElementIdValue(ValidationMessageId);
+
+	private string EnsureElementIdValue(string elementId)
 	{
-		if (String.IsNullOrEmpty(InputId))
-		{
-			InputId = "el" + Guid.NewGuid().ToString("N");
-		}
+		return String.IsNullOrEmpty(elementId)
+			? "el" + Guid.NewGuid().ToString("N")
+			: elementId;
 	}
 
 	/// <summary>

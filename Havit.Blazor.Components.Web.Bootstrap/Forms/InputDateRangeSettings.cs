@@ -3,7 +3,7 @@
 namespace Havit.Blazor.Components.Web.Bootstrap;
 
 /// <summary>
-/// Settings for <see cref="HxInputDateRange"/>.
+/// Settings for <see cref="HxInputDateRange{TValue}"/>.
 /// </summary>
 public record InputDateRangeSettings : InputSettings
 {
@@ -48,12 +48,12 @@ public record InputDateRangeSettings : InputSettings
 	public CalendarDateCustomizationProviderDelegate CalendarDateCustomizationProvider { get; set; }
 
 	/// <summary>
-	/// When enabled, shows predefined day ranges (from <see cref="HxInputDateRange.PredefinedDateRanges"/>, e.g., Today).
+	/// When enabled, shows predefined day ranges (from <see cref="HxInputDateRange{TValue}.PredefinedDateRanges"/>, e.g., Today).
 	/// </summary>
 	public bool? ShowPredefinedDateRanges { get; set; }
 
 	/// <summary>
-	/// The predefined date ranges to be displayed.
+	/// The predefined date ranges to be displayed. Converted internally for DateOnlyRange values.
 	/// </summary>
 	public IEnumerable<InputDateRangePredefinedRangesItem> PredefinedDateRanges { get; set; }
 
@@ -61,4 +61,10 @@ public record InputDateRangeSettings : InputSettings
 	/// The TimeProvider used to get DateTime.Today.
 	/// </summary>
 	public TimeProvider TimeProvider { get; set; }
+
+	/// <summary>
+	/// When enabled, validates that the "from" date is less than or equal to the "to" date.
+	/// The default is <c>true</c>.
+	/// </summary>
+	public bool? RequireDateOrder { get; set; }
 }

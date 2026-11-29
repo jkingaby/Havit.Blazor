@@ -4,6 +4,51 @@
         <name>Havit.Blazor.Components.Web.ECharts</name>
     </assembly>
     <members>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedAxisInfo.AxisDim">
+            <summary>
+            Dimension of the axis. Either x or y.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedAxisInfo.AxisIndex">
+            <summary>
+            Index of the axis.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedAxisInfo.Value">
+            <summary>
+            Incoming data value. Use <see cref="M:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedAxisInfo.GetValue``1"/> to extract the value as the specified type.
+            </summary>
+        </member>
+        <member name="M:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedAxisInfo.GetValue``1">
+            <summary>
+            Returns the <see cref="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedAxisInfo.Value"/> as the specified type <typeparamref name="T"/>.
+            </summary>
+        </member>
+        <member name="T:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedEventArgs">
+            <summary>
+            Represents the arguments for the <see cref="P:Havit.Blazor.Components.Web.ECharts.HxEChart.OnAxisPointerUpdated" /> event callback.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedEventArgs.SeriesIndex">
+            <summary>
+            Series index in incoming <c>Options.Series</c>.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedEventArgs.DataIndexInside">
+            <summary>
+            Data index in inside the incoming data array.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedEventArgs.DataIndex">
+            <summary>
+            Data index in incoming data array.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedEventArgs.AxesInfo">
+            <summary>
+            List of all axis and their info.
+            </summary>
+        </member>
         <member name="T:Havit.Blazor.Components.Web.ECharts.EChartClickEventArgs">
             <summary>
             Represents the arguments for the <see cref="P:Havit.Blazor.Components.Web.ECharts.HxEChart.OnClick" /> event callback.
@@ -72,6 +117,22 @@
         <member name="P:Havit.Blazor.Components.Web.ECharts.HxEChart.Height">
             <summary>
             The height of the chart. Default is <c>400px</c>.
+            Set to an empty string (or <c>null</c>) to omit the <c>height</c> declaration and let the surrounding CSS (e.g. a flex parent) drive the height.
+            </summary>
+            <remarks>
+            Note the Razor syntax: <c>Height=""</c> or <c>Height="@null"</c>. Plain <c>Height="null"</c> passes the literal string <c>null</c>
+            (which would render an invalid <c>height: null</c> declaration).
+            </remarks>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.HxEChart.Width">
+            <summary>
+            The width of the chart (rendered as both <c>min-width</c> and <c>max-width</c> of the container). Default is <c>100%</c>.
+            Set to an empty string to omit the width declarations and let the surrounding CSS drive the width.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.HxEChart.CssClass">
+            <summary>
+            Additional CSS classes for the chart container.
             </summary>
         </member>
         <member name="P:Havit.Blazor.Components.Web.ECharts.HxEChart.AutoResize">
@@ -83,6 +144,42 @@
             <summary>
             Invoked when the chart is clicked.
             </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.HxEChart.OnAxisPointerUpdated">
+            <summary>
+            Invoked when the user moves the axis pointer (e.g., when hovering over a chart).
+            </summary>
+            <remarks>
+            Invoked while the pointer is moving, at most once per animation frame, and only when the axis pointer position changes
+            (including leaving the chart, with empty <see cref="P:Havit.Blazor.Components.Web.ECharts.EChartAxisPointerUpdatedEventArgs.AxesInfo"/>).
+            The same position may be sent again after the options change or after the pointer returns to the chart.
+            A new invocation waits until the previous one completes; when that takes longer than 1 second, it is sent anyway, so invocations may overlap.
+            The latest position wins.
+            </remarks>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.HxEChart.AdditionalAttributes">
+            <summary>
+            Additional attributes to be splatted onto the underlying chart container <c>div</c>.
+            </summary>
+            <remarks>
+            The attributes are splatted after the <c>style</c> attribute generated by the component,
+            therefore passing <c>style</c> here replaces the <see cref="P:Havit.Blazor.Components.Web.ECharts.HxEChart.Width"/>/<see cref="P:Havit.Blazor.Components.Web.ECharts.HxEChart.Height"/> declarations.
+            An <c>id</c> passed here takes precedence over <see cref="P:Havit.Blazor.Components.Web.ECharts.HxEChart.ChartId"/> (and is used for the JavaScript interop as well).
+            </remarks>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.ECharts.HxEChart.ChartIdEffective">
+            <summary>
+            The <c>id</c> the container is actually rendered with (and therefore the one the JavaScript interop has to use).
+            An <c>id</c> coming from <see cref="P:Havit.Blazor.Components.Web.ECharts.HxEChart.AdditionalAttributes"/> wins, as it is splatted after the <c>id</c> attribute generated by the component.
+            </summary>
+            <remarks>
+            The keys are matched case-insensitively on purpose: Blazor eliminates the duplicate <c>id</c> attribute case-insensitively,
+            so an <c>Id</c>/<c>ID</c> key wins in the rendered markup just like a lowercase <c>id</c> does.
+            We cannot rely on the dictionary comparer here - the framework builds the splatted dictionary with
+            <see cref="P:System.StringComparer.OrdinalIgnoreCase"/>, but a consumer passing <see cref="P:Havit.Blazor.Components.Web.ECharts.HxEChart.AdditionalAttributes"/> explicitly
+            may well use a case-sensitive one (which can therefore even hold several keys differing only by casing).
+            The last match is taken for the same reason - Blazor keeps the last of the duplicates in render order.
+            </remarks>
         </member>
         <member name="T:Havit.Blazor.Components.Web.ECharts.HxEChart.JSFunc">
             <summary>

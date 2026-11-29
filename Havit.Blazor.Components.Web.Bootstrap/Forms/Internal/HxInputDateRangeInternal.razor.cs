@@ -5,11 +5,19 @@ using Microsoft.JSInterop;
 
 namespace Havit.Blazor.Components.Web.Bootstrap.Internal;
 
-public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsyncDisposable, IInputWithSize
+public partial class HxInputDateRangeInternal : ComponentBase, IAsyncDisposable, IInputWithSize
 {
 	[Parameter] public string FromInputId { get; set; }
 
 	[Parameter] public string InputCssClass { get; set; }
+
+	[Parameter] public DateTimeRange CurrentValue { get; set; }
+
+	[Parameter] public EventCallback<DateTimeRange> CurrentValueChanged { get; set; }
+
+	[Parameter] public EditContext EditContext { get; set; }
+
+	[Parameter] public FieldIdentifier FieldIdentifier { get; set; }
 
 	[Parameter] public InputSize InputSizeEffective { get; set; }
 
@@ -28,6 +36,10 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 
 	[Parameter] public string ToParsingErrorMessageEffective { get; set; }
 
+	[Parameter] public bool RequireDateOrderEffective { get; set; }
+
+	[Parameter] public string DateOrderErrorMessageEffective { get; set; }
+
 	[Parameter] public bool ShowClearButtonEffective { get; set; } = true;
 
 	[Parameter] public DateTime MinDateEffective { get; set; }
@@ -43,6 +55,8 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 
 	[Parameter] public IconBase CalendarIconEffective { get; set; }
 
+	[Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object> AdditionalAttributes { get; set; }
+
 	[Inject] protected IStringLocalizerFactory StringLocalizerFactory { get; set; }
 
 	[Inject] protected IJSRuntime JSRuntime { get; set; }
@@ -53,19 +67,16 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 	private bool _toPreviousParsingAttemptFailed;
 	private string _incomingToValueBeforeParsing;
 	private ValidationMessageStore _validationMessageStore;
+	private bool _previousRangeValidationAttemptFailed;
 
 	private FieldIdentifier _fromFieldIdentifier;
 	private FieldIdentifier _toFieldIdentifier;
-	private string[] _validationFieldNames;
-	private ElementReference _fromIconWrapperElement;
-	private ElementReference _toIconWrapperElement;
+	private FieldIdentifier[] _validationFieldIdentifiers;
 
 	private HxDropdownToggleElement _fromDropdownToggleElement;
 	private HxDropdownToggleElement _toDropdownToggleElement;
 
 	private DateTime GetFromCalendarDisplayMonthEffective => CurrentValue.StartDate ?? FromCalendarDisplayMonth;
-
-	private IJSObjectReference _jsModule;
 
 	private DateTime GetToCalendarDisplayMonthEffective
 	{
@@ -92,6 +103,8 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 	}
 
 	private bool _firstRenderCompleted;
+	private int _fromCalendarKey; // changed to recreate the calendar (resets the month the user navigated to)
+	private int _toCalendarKey; // changed to recreate the calendar (resets the month the user navigated to)
 
 	protected override void OnParametersSet()
 	{
@@ -100,14 +113,14 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 		_validationMessageStore ??= new ValidationMessageStore(EditContext);
 		_fromFieldIdentifier = new FieldIdentifier(FieldIdentifier.Model, FieldIdentifier.FieldName + "." + nameof(DateTimeRange.StartDate));
 		_toFieldIdentifier = new FieldIdentifier(FieldIdentifier.Model, FieldIdentifier.FieldName + "." + nameof(DateTimeRange.EndDate));
-		_validationFieldNames ??= new string[] { FieldIdentifier.FieldName, _fromFieldIdentifier.FieldName, _toFieldIdentifier.FieldName };
+		_validationFieldIdentifiers ??= [FieldIdentifier, _fromFieldIdentifier, _toFieldIdentifier];
 
 		// clear parsing error after new value is set
-		if (_previousValue != Value)
+		if (_previousValue != CurrentValue)
 		{
 			ClearPreviousParsingMessage(ref _fromPreviousParsingAttemptFailed, _fromFieldIdentifier);
 			ClearPreviousParsingMessage(ref _toPreviousParsingAttemptFailed, _toFieldIdentifier);
-			_previousValue = Value;
+			_previousValue = CurrentValue;
 		}
 	}
 
@@ -116,24 +129,24 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 		_firstRenderCompleted = true;
 
 		await base.OnAfterRenderAsync(firstRender);
+	}
 
-		if (firstRender && (CalendarIconEffective is not null))
-		{
-			_jsModule ??= await JSRuntime.ImportHavitBlazorBootstrapModuleAsync(nameof(HxInputDateRange));
-			await _jsModule.InvokeVoidAsync("addOpenAndCloseEventListeners", _fromDropdownToggleElement.ElementReference, (CalendarIconEffective is not null) ? _fromIconWrapperElement : null);
-			await _jsModule.InvokeVoidAsync("addOpenAndCloseEventListeners", _toDropdownToggleElement.ElementReference, (CalendarIconEffective is not null) ? _toIconWrapperElement : null);
-		}
+	private void HandleFromDropdownHidden()
+	{
+		// next opening of the dropdown displays the month of the value (or the default month) again
+		_fromCalendarKey++;
+	}
+
+	private void HandleToDropdownHidden()
+	{
+		// next opening of the dropdown displays the month of the value (or the default month) again
+		_toCalendarKey++;
 	}
 
 	public async ValueTask FocusAsync()
 	{
 		await _fromDropdownToggleElement.ElementReference.FocusAsync();
 		await _fromDropdownToggleElement.ShowAsync();
-	}
-
-	protected override bool TryParseValueFromString(string value, out DateTimeRange result, out string validationErrorMessage)
-	{
-		throw new NotSupportedException();
 	}
 
 	private string FormatDate(DateTime? date)
@@ -157,21 +170,39 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 		return CalendarDateCustomizationProviderEffective?.Invoke(request with { Target = CalendarDateCustomizationTarget.InputDateRangeTo }) ?? null;
 	}
 
-	protected void HandleFromChanged(string newInputValue)
+	protected async Task HandleFromChangedAsync(string newInputValue)
 	{
 		_incomingFromValueBeforeParsing = newInputValue;
-		bool parsingFailed;
+		bool parsingFailed = false;
+		bool rangeValidationFailed = false;
 
 		_validationMessageStore.Clear(_fromFieldIdentifier);
+		_validationMessageStore.Clear(FieldIdentifier);
 
 		if (DateHelper.TryParseDateFromString<DateTime?>(newInputValue, TimeProviderEffective, out var fromDate))
 		{
-			DateTimeRange newValue = Value with { StartDate = fromDate };
+			DateTimeRange newValue = CurrentValue with { StartDate = fromDate };
 
-			parsingFailed = false;
-			_previousValue = newValue;
-			CurrentValue = newValue;
-			EditContext.NotifyFieldChanged(_fromFieldIdentifier);
+			// Validate the range if required
+			if (RequireDateOrderEffective && newValue.StartDate.HasValue && newValue.EndDate.HasValue)
+			{
+				if (newValue.StartDate.Value > newValue.EndDate.Value)
+				{
+					rangeValidationFailed = true;
+					_validationMessageStore.Add(FieldIdentifier, DateOrderErrorMessageEffective);
+				}
+			}
+
+			if (!rangeValidationFailed)
+			{
+				// Only set the value if range validation passes
+				parsingFailed = false;
+				_previousValue = newValue;
+				CurrentValue = newValue;
+				await CurrentValueChanged.InvokeAsync(newValue);
+				EditContext.NotifyFieldChanged(_fromFieldIdentifier);
+				ClearPreviousRangeValidationMessage();
+			}
 		}
 		else
 		{
@@ -180,27 +211,42 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 		}
 
 		// We can skip the validation notification if we were previously valid and still are
-		if (parsingFailed || _fromPreviousParsingAttemptFailed)
+		if (parsingFailed || rangeValidationFailed || _fromPreviousParsingAttemptFailed)
 		{
 			EditContext.NotifyValidationStateChanged();
 			_fromPreviousParsingAttemptFailed = parsingFailed;
 		}
 	}
 
-	protected void HandleToChanged(string newInputValue)
+	protected async Task HandleToChangedAsync(string newInputValue)
 	{
 		_incomingToValueBeforeParsing = newInputValue;
-		bool parsingFailed;
+		bool parsingFailed = false;
+		bool rangeValidationFailed = false;
 		_validationMessageStore.Clear(_toFieldIdentifier);
+		_validationMessageStore.Clear(FieldIdentifier);
 
 		if (DateHelper.TryParseDateFromString<DateTime?>(newInputValue, TimeProviderEffective, out var toDate))
 		{
-			DateTimeRange newValue = Value with { EndDate = toDate };
+			DateTimeRange newValue = CurrentValue with { EndDate = toDate };
 
-			parsingFailed = false;
-			_previousValue = newValue;
-			CurrentValue = newValue;
-			EditContext.NotifyFieldChanged(_toFieldIdentifier);
+			// Validate the range if required
+			if (RequireDateOrderEffective && newValue.StartDate.HasValue && newValue.EndDate.HasValue && newValue.StartDate.Value > newValue.EndDate.Value)
+			{
+				rangeValidationFailed = true;
+				_validationMessageStore.Add(FieldIdentifier, DateOrderErrorMessageEffective);
+			}
+
+			if (!rangeValidationFailed)
+			{
+				// Only set the value if range validation passes
+				parsingFailed = false;
+				_previousValue = newValue;
+				CurrentValue = newValue;
+				await CurrentValueChanged.InvokeAsync(newValue);
+				EditContext.NotifyFieldChanged(_toFieldIdentifier);
+				ClearPreviousRangeValidationMessage();
+			}
 		}
 		else
 		{
@@ -209,7 +255,7 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 		}
 
 		// We can skip the validation notification if we were previously valid and still are
-		if (parsingFailed || _toPreviousParsingAttemptFailed)
+		if (parsingFailed || rangeValidationFailed || _toPreviousParsingAttemptFailed)
 		{
 			EditContext.NotifyValidationStateChanged();
 			_toPreviousParsingAttemptFailed = parsingFailed;
@@ -218,24 +264,28 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 
 	private async Task HandleFromClearClickAsync()
 	{
-		DateTimeRange newValue = Value with { StartDate = null };
+		DateTimeRange newValue = CurrentValue with { StartDate = null };
 
 		_previousValue = newValue;
 		CurrentValue = newValue;
+		await CurrentValueChanged.InvokeAsync(newValue);
 		EditContext.NotifyFieldChanged(_fromFieldIdentifier);
 		ClearPreviousParsingMessage(ref _fromPreviousParsingAttemptFailed, _fromFieldIdentifier);
+		ClearPreviousRangeValidationMessage();
 
 		await CloseDropdownAsync(_fromDropdownToggleElement);
 	}
 
 	private async Task HandleToClearClickAsync()
 	{
-		DateTimeRange newValue = Value with { EndDate = null };
+		DateTimeRange newValue = CurrentValue with { EndDate = null };
 
 		_previousValue = newValue;
 		CurrentValue = newValue;
+		await CurrentValueChanged.InvokeAsync(newValue);
 		EditContext.NotifyFieldChanged(_toFieldIdentifier);
 		ClearPreviousParsingMessage(ref _toPreviousParsingAttemptFailed, _toFieldIdentifier);
+		ClearPreviousRangeValidationMessage();
 
 		await CloseDropdownAsync(_toDropdownToggleElement);
 	}
@@ -254,40 +304,117 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 
 	private async Task HandleFromCalendarValueChangedAsync(DateTime? date)
 	{
-		DateTimeRange newValue = Value with { StartDate = date };
+		_validationMessageStore.Clear(FieldIdentifier);
 
-		_previousValue = newValue;
-		CurrentValue = newValue;
-		EditContext.NotifyFieldChanged(_fromFieldIdentifier);
-		ClearPreviousParsingMessage(ref _fromPreviousParsingAttemptFailed, _fromFieldIdentifier);
+		DateTimeRange newValue = CurrentValue with { StartDate = date };
 
-		await CloseDropdownAsync(_fromDropdownToggleElement);
-		await OpenDropDownAsync(_toDropdownToggleElement);
+		// Validate the range if required
+		bool rangeValidationFailed = false;
+		if (RequireDateOrderEffective && newValue.StartDate.HasValue && newValue.EndDate.HasValue && newValue.StartDate.Value > newValue.EndDate.Value)
+		{
+			rangeValidationFailed = true;
+			_validationMessageStore.Add(FieldIdentifier, DateOrderErrorMessageEffective);
+		}
+
+		if (!rangeValidationFailed)
+		{
+			// Only set the value if range validation passes
+			_previousValue = newValue;
+			CurrentValue = newValue;
+			await CurrentValueChanged.InvokeAsync(newValue);
+			EditContext.NotifyFieldChanged(_fromFieldIdentifier);
+			ClearPreviousParsingMessage(ref _fromPreviousParsingAttemptFailed, _fromFieldIdentifier);
+			ClearPreviousRangeValidationMessage();
+
+			await CloseDropdownAsync(_fromDropdownToggleElement);
+			await OpenDropDownAsync(_toDropdownToggleElement);
+		}
+		else
+		{
+			// If validation failed, notify and track the state
+			if (!_previousRangeValidationAttemptFailed)
+			{
+				EditContext.NotifyValidationStateChanged();
+				_previousRangeValidationAttemptFailed = true;
+			}
+		}
+		// If validation failed, we don't close the dropdown - user needs to select a different date
 	}
 
 	private async Task HandleToCalendarValueChanged(DateTime? date)
 	{
-		DateTimeRange newValue = Value with { EndDate = date };
+		_validationMessageStore.Clear(FieldIdentifier);
 
-		_previousValue = newValue;
-		CurrentValue = newValue;
-		EditContext.NotifyFieldChanged(_toFieldIdentifier);
-		ClearPreviousParsingMessage(ref _toPreviousParsingAttemptFailed, _toFieldIdentifier);
+		DateTimeRange newValue = CurrentValue with { EndDate = date };
 
-		await CloseDropdownAsync(_toDropdownToggleElement);
+		// Validate the range if required
+		bool rangeValidationFailed = false;
+		if (RequireDateOrderEffective && newValue.StartDate.HasValue && newValue.EndDate.HasValue && newValue.StartDate.Value > newValue.EndDate.Value)
+		{
+			rangeValidationFailed = true;
+			_validationMessageStore.Add(FieldIdentifier, DateOrderErrorMessageEffective);
+		}
+
+		if (!rangeValidationFailed)
+		{
+			// Only set the value if range validation passes
+			_previousValue = newValue;
+			CurrentValue = newValue;
+			await CurrentValueChanged.InvokeAsync(newValue);
+			EditContext.NotifyFieldChanged(_toFieldIdentifier);
+			ClearPreviousParsingMessage(ref _toPreviousParsingAttemptFailed, _toFieldIdentifier);
+			ClearPreviousRangeValidationMessage();
+
+			await CloseDropdownAsync(_toDropdownToggleElement);
+		}
+		else
+		{
+			// If validation failed, notify and track the state
+			if (!_previousRangeValidationAttemptFailed)
+			{
+				EditContext.NotifyValidationStateChanged();
+				_previousRangeValidationAttemptFailed = true;
+			}
+		}
+		// If validation failed, we don't close the dropdown - user needs to select a different date
 	}
 
 	protected async Task HandleDateRangeClick(DateTimeRange value, HxDropdownToggleElement dropdownElement)
 	{
-		// previousValue does not need to be set
-		CurrentValue = value;
-		EditContext.NotifyFieldChanged(_fromFieldIdentifier);
-		EditContext.NotifyFieldChanged(_toFieldIdentifier);
+		_validationMessageStore.Clear(FieldIdentifier);
 
-		ClearPreviousParsingMessage(ref _fromPreviousParsingAttemptFailed, _fromFieldIdentifier);
-		ClearPreviousParsingMessage(ref _toPreviousParsingAttemptFailed, _toFieldIdentifier);
+		// Validate the range if required
+		bool rangeValidationFailed = false;
+		if (RequireDateOrderEffective && value.StartDate.HasValue && value.EndDate.HasValue && value.StartDate.Value > value.EndDate.Value)
+		{
+			rangeValidationFailed = true;
+			_validationMessageStore.Add(FieldIdentifier, DateOrderErrorMessageEffective);
+		}
 
-		await CloseDropdownAsync(dropdownElement);
+		if (!rangeValidationFailed)
+		{
+			// Only set the value if range validation passes
+			CurrentValue = value;
+			await CurrentValueChanged.InvokeAsync(value);
+			EditContext.NotifyFieldChanged(_fromFieldIdentifier);
+			EditContext.NotifyFieldChanged(_toFieldIdentifier);
+
+			ClearPreviousParsingMessage(ref _fromPreviousParsingAttemptFailed, _fromFieldIdentifier);
+			ClearPreviousParsingMessage(ref _toPreviousParsingAttemptFailed, _toFieldIdentifier);
+			ClearPreviousRangeValidationMessage();
+
+			await CloseDropdownAsync(dropdownElement);
+		}
+		else
+		{
+			// If validation failed, notify and track the state
+			if (!_previousRangeValidationAttemptFailed)
+			{
+				EditContext.NotifyValidationStateChanged();
+				_previousRangeValidationAttemptFailed = true;
+			}
+		}
+		// If validation failed, we don't close the dropdown
 	}
 
 	private void ClearPreviousParsingMessage(ref bool previousParsingAttemptFailed, FieldIdentifier fieldIdentifier)
@@ -296,6 +423,16 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 		{
 			previousParsingAttemptFailed = false;
 			_validationMessageStore.Clear(fieldIdentifier);
+			EditContext.NotifyValidationStateChanged();
+		}
+	}
+
+	private void ClearPreviousRangeValidationMessage()
+	{
+		if (_previousRangeValidationAttemptFailed)
+		{
+			_previousRangeValidationAttemptFailed = false;
+			_validationMessageStore.Clear(FieldIdentifier);
 			EditContext.NotifyValidationStateChanged();
 		}
 	}
@@ -335,6 +472,6 @@ public partial class HxInputDateRangeInternal : InputBase<DateTimeRange>, IAsync
 			}
 		}
 
-		Dispose(false);
+		// Dispose(false);
 	}
 }

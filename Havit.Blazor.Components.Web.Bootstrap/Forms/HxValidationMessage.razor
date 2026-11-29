@@ -1,12 +1,12 @@
 ﻿@namespace Havit.Blazor.Components.Web.Bootstrap
 @typeparam TValue
 
-<div>@* CSS Isolation container *@
+<div id="@Id">@* also CSS Isolation container *@
 
     @if (Mode != ValidationMessageMode.None)
     {
         List<string> messages = _fieldIdentifiers.SelectMany(fieldIdentifier =>
-        _currentEditContext.GetValidationMessages(fieldIdentifier)).ToList();
+										_currentEditContext.GetValidationMessages(fieldIdentifier)).ToList();
         bool isValid = !messages.Any();
 
         if (!isValid)
@@ -23,7 +23,6 @@
                         firstRendered = true;
                     }
                 }
-
             </div>
         }
     }

@@ -1,7 +1,10 @@
 ﻿using Havit.Collections;
 using Microsoft.Extensions.Localization;
+using Microsoft.JSInterop;
 
 namespace Havit.Blazor.Components.Web.Bootstrap;
+
+#pragma warning disable BL0016 // JS interop call is not guarded with a try/catch block: JS interop exceptions are intentionally propagated to the caller (public methods) or to the renderer (lifecycle methods); disposal handles JSDisconnectedException separately.
 
 /// <summary>
 /// Grid to display tabular data from data source. Includes support for client-side and server-side paging &amp; sorting (or virtualized scrolling as needed).<br />
@@ -9,7 +12,7 @@ namespace Havit.Blazor.Components.Web.Bootstrap;
 /// </summary>
 /// <typeparam name="TItem">Type of row data item.</typeparam>
 [CascadingTypeParameter(nameof(TItem))]
-public partial class HxGrid<TItem> : ComponentBase, IDisposable
+public partial class HxGrid<TItem> : ComponentBase, IAsyncDisposable
 {
 	/// <summary>
 	/// Represents a constant name for ColumnsRegistration cascading value.
@@ -108,7 +111,7 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	/// <summary>
 	/// Gets or sets a value indicating whether the current selection (either <see cref="SelectedDataItem"/> for single selection
 	/// or <see cref="SelectedDataItems"/> for multiple selection) should be preserved during data operations, such as paging, sorting, filtering,
-	/// or manual invocation of <see cref="RefreshDataAsync"/>.<br />
+	/// or manual invocation of <see cref="RefreshDataAsync()"/>.<br />
 	/// Default value is <c>false</c> (can be set by using <c>HxGrid.Defaults</c>).
 	/// </summary>
 	/// <remarks>
@@ -355,6 +358,7 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	protected virtual GridSettings GetDefaults() => HxGrid.Defaults;
 
 	[Inject] protected IStringLocalizer<HxGrid> HxGridLocalizer { get; set; }
+	[Inject] protected IJSRuntime JSRuntime { get; set; }
 
 	private List<IHxGridColumn<TItem>> _columnsList;
 	private HashSet<string> _columnIds;
@@ -374,12 +378,16 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	private int _previousLoadMoreAdditionalItemsCount;
 
 	private Microsoft.AspNetCore.Components.Web.Virtualization.Virtualize<TItem> _infiniteScrollVirtualizeComponent;
+	private bool _virtualizeItemsProviderWaitsForStartIndexZero;
+	private ElementReference _hxGridContainer;
+	private IJSObjectReference _jsModule;
 
 	private int? _totalCount;
 	private bool _dataProviderInProgress;
 	private System.Timers.Timer _dataProviderInProgressDelayTimer;
 	private bool _dataProviderInProgressAfterDelay;
 	private bool _virtualizeDataProviderInProgressFromExplicitRefreshRequest;
+	private bool _loadMoreInProgress;
 
 	/// <summary>
 	/// Constructor.
@@ -393,14 +401,14 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	/// <inheritdoc />
 	protected override async Task OnParametersSetAsync()
 	{
-		await base.OnParametersSetAsync();
-
 		Contract.Requires<InvalidOperationException>(DataProvider != null, $"Property {nameof(DataProvider)} on {GetType()} must have a value.");
 		Contract.Requires<InvalidOperationException>(CurrentUserState != null, $"Property {nameof(CurrentUserState)} on {GetType()} must have a value.");
 		if ((ContentNavigationModeEffective == GridContentNavigationMode.InfiniteScroll) && MultiSelectionEnabled)
 		{
 			Contract.Requires<InvalidOperationException>(PreserveSelectionEffective, $"{nameof(PreserveSelection)} must be enabled on {nameof(HxGrid)} when using {nameof(GridContentNavigationMode.InfiniteScroll)} with {nameof(MultiSelectionEnabled)}.");
 		}
+
+		bool shouldRefreshData = false;
 
 		if (_previousUserState != CurrentUserState)
 		{
@@ -409,8 +417,6 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 
 		if (_firstRenderCompleted) /* after first render previousUserState cannot be null */
 		{
-			bool shouldRefreshData = false;
-
 			if (_previousUserState != CurrentUserState)
 			{
 				// await: This adds one more render before OnParameterSetAsync is finished.
@@ -425,21 +431,19 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 				_previousPageSizeEffective = PageSizeEffective;
 				shouldRefreshData = true;
 			}
-
-			if (shouldRefreshData)
-			{
-				await RefreshDataCoreAsync();
-			}
 		}
 		_previousUserState = CurrentUserState;
 		_previousPageSizeEffective = PageSizeEffective;
+
+		if (shouldRefreshData)
+		{
+			await RefreshDataCoreAsync();
+		}
 	}
 
 	/// <inheritdoc />
 	protected override async Task OnAfterRenderAsync(bool firstRender)
 	{
-		await base.OnAfterRenderAsync(firstRender);
-
 		// when no sorting is set, use default
 		if (firstRender && (_currentSorting == null))
 		{
@@ -660,18 +664,36 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	/// <summary>
 	/// Requests a data refresh from the <see cref="DataProvider"/>.
 	/// Useful for updating the grid when external data may have changed.
+	/// To reset grid state (e.g., position), use <see cref="RefreshDataAsync(GridStateResetOptions)"/> instead.
+	/// Does nothing (no-op) when the component is already disposed (e.g. when the user navigated away in the meantime).
 	/// </summary>
-	/// <returns>A <see cref="Task"/> representing the completion of the operation.</returns>
 	public async Task RefreshDataAsync()
 	{
+		await RefreshDataAsync(GridStateResetOptions.None);
+	}
+
+	/// <summary>
+	/// Requests a data refresh from the <see cref="DataProvider"/>.
+	/// Useful for updating the grid when external data may have changed.
+	/// Does nothing (no-op) when the component is already disposed (e.g. when the user navigated away in the meantime).
+	/// </summary>
+	/// <param name="resetOptions">Specifies which aspects of the grid state should be reset before refreshing data (e.g., position).</param>
+	public async Task RefreshDataAsync(GridStateResetOptions resetOptions)
+	{
+		if (_isDisposed)
+		{
+			// Disposal during an in-flight async operation is a routine scenario (e.g. the user navigates away
+			// while the parent component awaits data and then calls RefreshDataAsync). There is no UI to refresh anymore.
+			return;
+		}
+
+		await ResetGridStateAsync(resetOptions);
+
 		if (_firstRenderCompleted)
 		{
 			await RefreshDataCoreAsync();
 		}
-		else
-		{
-			// first render is not completed yet, default sorting not resolved yet, will load data in OnAfterRenderAsync
-		}
+		// else: first render is not completed yet, default sorting not resolved yet, will load data in OnAfterRenderAsync
 	}
 
 	/// <summary>
@@ -680,6 +702,11 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	/// </summary>
 	protected async Task RefreshDataCoreAsync()
 	{
+		if (_isDisposed)
+		{
+			return; // NOOP (same guard as in RefreshDataAsync, protects internal code paths)
+		}
+
 		switch (ContentNavigationModeEffective)
 		{
 			case GridContentNavigationMode.Pagination:
@@ -715,8 +742,86 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	{
 		Contract.Requires<InvalidOperationException>((ContentNavigationMode == GridContentNavigationMode.LoadMore) || (ContentNavigationModeEffective == GridContentNavigationMode.PaginationAndLoadMore), $"{nameof(LoadMoreAsync)} method can be used only with {nameof(ContentNavigationMode)}.{nameof(GridContentNavigationMode.LoadMore)} or {nameof(ContentNavigationMode)}.{nameof(GridContentNavigationMode.PaginationAndLoadMore)}.");
 
-		await IncreaseCurrentLoadMoreAdditionalItemsCountWithEventCallback(PageSizeEffective);
-		await RefreshPaginationOrLoadMoreDataCoreAsync();
+		_loadMoreInProgress = true;
+		try
+		{
+			await IncreaseCurrentLoadMoreAdditionalItemsCountWithEventCallback(PageSizeEffective);
+			await RefreshPaginationOrLoadMoreDataCoreAsync();
+		}
+		finally
+		{
+			_loadMoreInProgress = false;
+			StateHasChanged();
+		}
+	}
+
+	private async Task ResetGridStateAsync(GridStateResetOptions resetOptions)
+	{
+		bool resetInfiniteScroll = false;
+
+		var newUserState = CurrentUserState;
+
+		if (resetOptions.HasFlag(GridStateResetOptions.ResetPosition))
+		{
+			switch (ContentNavigationModeEffective)
+			{
+				case GridContentNavigationMode.Pagination:
+				case GridContentNavigationMode.LoadMore:
+				case GridContentNavigationMode.PaginationAndLoadMore:
+					newUserState = CurrentUserState with { PageIndex = 0, LoadMoreAdditionalItemsCount = 0 };
+					break;
+
+				case GridContentNavigationMode.InfiniteScroll:
+					resetInfiniteScroll = true;
+					break;
+
+				default:
+					throw new InvalidOperationException(ContentNavigationModeEffective.ToString());
+			}
+		}
+
+		if (resetOptions.HasFlag(GridStateResetOptions.ResetSorting))
+		{
+			var defaultSorting = GetDefaultSorting();
+			if (defaultSorting is null)
+			{
+				if (_currentSorting is not null)
+				{
+					newUserState = newUserState with { Sorting = null };
+					_currentSorting = null;
+				}
+			}
+			else if ((_currentSorting is null) || !Enumerable.SequenceEqual(defaultSorting, _currentSorting)) // eliminate unnecessary CurrentUserStateChanged
+			{
+				newUserState = newUserState with
+				{
+					Sorting = SerializeToCurrentUserStateSorting(defaultSorting)
+				};
+				_currentSorting = defaultSorting.ToList();
+			}
+		}
+
+		if (newUserState != CurrentUserState)
+		{
+			CurrentUserState = newUserState;
+			_previousUserState = newUserState; // suppress another RefreshDataAsync call in OnParametersSetAsync
+			await InvokeCurrentUserStateChangedAsync(CurrentUserState);
+		}
+
+		if (resetInfiniteScroll)
+		{
+			if (_firstRenderCompleted)
+			{
+				// We can create new instance of Virtualize component but then it does not render its content until it knows the total number of items.
+				// So until first rendering of new instance of Virtualize component is rendered, the in progress indicator is not shown.
+				// Therefore we do not create new instance of Virtualize component but just reset the scroll position.
+				// Unfortunately, this can lead to two VirtualizeItemsProvider calls (first is caused by the refresh data call,
+				// later the second call is caused by the scroll position reset), we are propagating just a single VirtualizeItemsProvider call.
+				await EnsureJsModuleAsync();
+				_virtualizeItemsProviderWaitsForStartIndexZero = true;
+				await _jsModule.InvokeVoidAsync("resetScrollPosition", _hxGridContainer);
+			}
+		}
 	}
 
 	private async ValueTask RefreshPaginationOrLoadMoreDataCoreAsync(bool forceReloadAllPaginationOrLoadMoreData = false)
@@ -841,6 +946,16 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 
 	private async ValueTask<Microsoft.AspNetCore.Components.Web.Virtualization.ItemsProviderResult<TItem>> VirtualizeItemsProvider(Microsoft.AspNetCore.Components.Web.Virtualization.ItemsProviderRequest request)
 	{
+		if (_virtualizeItemsProviderWaitsForStartIndexZero)
+		{
+			if (request.StartIndex > 0)
+			{
+				// When OperationCanceledException is thrown WITH CANCELLATIONTOKEN, Virtualize component silently ends the request.
+				throw new OperationCanceledException("Expecting request with StartIndex equal to zero.", request.CancellationToken);
+			}
+			_virtualizeItemsProviderWaitsForStartIndexZero = false;
+		}
+
 		GridDataProviderRequest<TItem> gridDataProviderRequest = new GridDataProviderRequest<TItem>
 		{
 			StartIndex = request.StartIndex,
@@ -889,27 +1004,46 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 			}
 			else
 			{
-				_dataProviderInProgressDelayTimer = new System.Timers.Timer(ProgressIndicatorDelayEffective);
-				_dataProviderInProgressDelayTimer.AutoReset = false; // run once
-#pragma warning disable VSTHRD101 // Avoid unsupported async delegates
-				_dataProviderInProgressDelayTimer.Elapsed += async (sender, e) => await HandleTimerElapsedAsync();
-#pragma warning restore VSTHRD101 // Avoid unsupported async delegates
-				_dataProviderInProgressDelayTimer.Start();
-			}
+				DisposeDataProviderInProgressDelayTimer();
 
-			async Task HandleTimerElapsedAsync()
-			{
-				if (_dataProviderInProgress)
+				var timer = new System.Timers.Timer(ProgressIndicatorDelayEffective);
+				timer.AutoReset = false; // run once
+#pragma warning disable VSTHRD101 // Avoid unsupported async delegates
+				timer.Elapsed += async (sender, e) =>
 				{
-					_dataProviderInProgressAfterDelay = true;
-					await InvokeAsync(StateHasChanged);
-				}
-				if (_dataProviderInProgressDelayTimer != null)
-				{
-					_dataProviderInProgressDelayTimer.Dispose();
-					_dataProviderInProgressDelayTimer = null;
-				}
+					// Elapsed runs on a thread-pool thread and this is an async void handler - any exception escaping it would terminate the process (#1817).
+					// All the state is therefore accessed only on the renderer's dispatcher (see HandleDataProviderInProgressDelayTimerElapsed).
+					try
+					{
+						await InvokeAsync(() => HandleDataProviderInProgressDelayTimerElapsed(timer));
+					}
+					catch (ObjectDisposedException)
+					{
+						// the renderer (circuit) has been disposed meanwhile, nothing to do
+					}
+				};
+#pragma warning restore VSTHRD101 // Avoid unsupported async delegates
+				_dataProviderInProgressDelayTimer = timer;
+				timer.Start();
 			}
+		}
+	}
+
+	private void HandleDataProviderInProgressDelayTimerElapsed(System.Timers.Timer timer)
+	{
+		// Runs on the renderer's dispatcher.
+		// The timer might have been stopped, replaced by another one or the grid disposed before we got here (the handler could have already been queued).
+		if (_isDisposed || (_dataProviderInProgressDelayTimer != timer))
+		{
+			return;
+		}
+
+		DisposeDataProviderInProgressDelayTimer();
+
+		if (_dataProviderInProgress)
+		{
+			_dataProviderInProgressAfterDelay = true;
+			StateHasChanged();
 		}
 	}
 
@@ -917,7 +1051,14 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 	{
 		_dataProviderInProgress = false; // Multithreading: we can safely clean dataProviderInProgress only when received data from non-cancelled task
 		_dataProviderInProgressAfterDelay = false;
+		DisposeDataProviderInProgressDelayTimer();
 		// no need to call StateHasChanged, this method is called from InvokeDataProviderInternal where the rendering is expected to happen
+	}
+
+	private void DisposeDataProviderInProgressDelayTimer()
+	{
+		_dataProviderInProgressDelayTimer?.Dispose();
+		_dataProviderInProgressDelayTimer = null;
 	}
 
 	#region MultiSelect events
@@ -1037,25 +1178,9 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 		return result;
 	}
 
-	/// <inheritdoc />
-	public void Dispose()
+	protected async Task EnsureJsModuleAsync()
 	{
-		Dispose(true);
-	}
-
-	protected virtual void Dispose(bool disposing)
-	{
-		if (disposing)
-		{
-			_paginationRefreshDataCancellationTokenSource?.Cancel();
-			// do not dispose the CTS here, there might be still some tasks running and they might throw ObjectDisposedException when using the CancellationToken
-			_paginationRefreshDataCancellationTokenSource = null;
-
-			_dataProviderInProgressDelayTimer?.Dispose();
-			_dataProviderInProgressDelayTimer = null;
-
-			_isDisposed = true;
-		}
+		_jsModule ??= await JSRuntime.ImportHavitBlazorBootstrapModuleAsync(nameof(HxGrid<TItem>));
 	}
 
 	internal static SortDirection GetSortIconDisplayDirection(bool isCurrentSorting, List<GridInternalStateSortingItem<TItem>> currentSorting, SortingItem<TItem>[] columnSorting)
@@ -1072,5 +1197,31 @@ public partial class HxGrid<TItem> : ComponentBase, IDisposable
 				? columnSorting[0].SortDirection.Reverse()
 				: columnSorting[0].SortDirection;
 		}
+	}
+
+	/// <inheritdoc />
+	public async ValueTask DisposeAsync()
+	{
+		await DisposeAsyncCore();
+	}
+
+	protected virtual async Task DisposeAsyncCore()
+	{
+		if (_paginationRefreshDataCancellationTokenSource != null)
+		{
+			await _paginationRefreshDataCancellationTokenSource.CancelAsync();
+			// do not dispose the CTS here, there might be still some tasks running and they might throw ObjectDisposedException when using the CancellationToken
+			_paginationRefreshDataCancellationTokenSource = null;
+		}
+
+		DisposeDataProviderInProgressDelayTimer();
+
+		if (_jsModule != null)
+		{
+			await _jsModule.DisposeAsync();
+			_jsModule = null;
+		}
+
+		_isDisposed = true;
 	}
 }

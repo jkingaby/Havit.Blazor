@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-	  <TargetFrameworks>net9.0;net8.0</TargetFrameworks>
+	  <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
 	  <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
@@ -16,6 +16,8 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<!-- Do not remove Grpc.AspNetCore.Server, it is used by reflection. If removed, older version will be used as protobuf-net.Grpc.AspNetCore dependency and it will cause runtime error. -->
+		<PackageReference Include="Grpc.AspNetCore.Server" />
 		<PackageReference Include="Grpc.AspNetCore.Web" />
 		<PackageReference Include="Havit.AspNetCore" />
 		<PackageReference Include="Havit.Core" />

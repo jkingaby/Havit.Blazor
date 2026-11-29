@@ -5,6 +5,8 @@ using Microsoft.JSInterop;
 
 namespace Havit.Blazor.GoogleTagManager;
 
+#pragma warning disable BL0016 // JS interop call is not guarded with a try/catch block: JS interop exceptions are intentionally propagated to the caller of the public API.
+
 ///<summary>
 /// Adds Google Tag Manager to the application and manages communication with GTM JavaScript (data-layer).<br />
 /// Full documentation and demos: <see href="https://havit.blazor.eu/components/HxGoogleTagManager">https://havit.blazor.eu/components/HxGoogleTagManager</see>
@@ -40,7 +42,7 @@ public class HxGoogleTagManager : IHxGoogleTagManager, IAsyncDisposable
 		}
 		_isInitialized = true;
 
-		await _jsModule.InvokeVoidAsync("initialize", _gtmOptions.GtmId);
+		await _jsModule.InvokeVoidAsync("initialize", _gtmOptions.GtmId, _gtmOptions.PageViewEventName, _gtmOptions.PageViewUrlVariableName, _gtmOptions.EnableInitialPageViewTracking);
 	}
 
 	/// <inheritdoc/>
@@ -60,7 +62,7 @@ public class HxGoogleTagManager : IHxGoogleTagManager, IAsyncDisposable
 	/// <inheritdoc/>
 	public async Task PushPageViewAsync(object additionalData = null)
 	{
-		await PushPageViewCoreAsync(_navigationManager.Uri, additionalData);
+		await PushPageViewCoreAsync(_navigationManager.Uri, additionalData, deduplicate: false);
 	}
 
 	/// <inheritdoc/>
@@ -69,18 +71,26 @@ public class HxGoogleTagManager : IHxGoogleTagManager, IAsyncDisposable
 		if (args is null)
 		{
 			// App firstRender
-			await PushPageViewAsync();
+			await PushPageViewCoreAsync(_navigationManager.Uri, additionalData: null, deduplicate: true);
 		}
 		else
 		{
-			await PushPageViewCoreAsync(args.Location, new Dictionary<string, string>() { { "isNavigationIntercepted", args.IsNavigationIntercepted.ToString() } });
+			await PushPageViewCoreAsync(args.Location, new Dictionary<string, string>() { { "isNavigationIntercepted", args.IsNavigationIntercepted.ToString() } }, deduplicate: true);
 		}
 	}
 
-	private async Task PushPageViewCoreAsync(string url, object additionalData = null)
+	private async Task PushPageViewCoreAsync(string url, object additionalData, bool deduplicate)
 	{
 		await InitializeAsync();
-		await _jsModule.InvokeVoidAsync("pushPageViewEvent", _gtmOptions.PageViewEventName, _gtmOptions.PageViewUrlVariableName, url, additionalData);
+
+		if (deduplicate)
+		{
+			await _jsModule.InvokeVoidAsync("pushPageViewEventOnce", _gtmOptions.PageViewEventName, _gtmOptions.PageViewUrlVariableName, url, additionalData, _gtmOptions.EnableInitialPageViewTracking);
+		}
+		else
+		{
+			await _jsModule.InvokeVoidAsync("pushPageViewEvent", _gtmOptions.PageViewEventName, _gtmOptions.PageViewUrlVariableName, url, additionalData);
+		}
 	}
 
 	public async ValueTask DisposeAsync()

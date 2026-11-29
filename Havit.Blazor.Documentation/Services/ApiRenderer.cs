@@ -44,8 +44,10 @@ public static class ApiRenderer
 		typeName = typeName.Replace("`1", String.Empty);
 		typeName = typeName.Replace("`2", String.Empty);
 		typeName = typeName.Replace("`3", String.Empty);
+		typeName = Regex.Replace(typeName, @"\[(,*)\]", match => $"{{{match.Groups[1].Value}}}"); // keep array brackets, only generic arguments use [...]
 		typeName = typeName.Replace('[', '<');
 		typeName = typeName.Replace(']', '>');
+		typeName = Regex.Replace(typeName, @"\{(,*)\}", match => $"[{match.Groups[1].Value}]");
 		typeName = typeName.Replace(",", ", ");
 
 		if (typeName.StartsWith("Nullable<"))
@@ -71,9 +73,9 @@ public static class ApiRenderer
 		return typeName;
 	}
 
-	public static string FormatMethodReturnType(Type returnType, ComponentApiDocModel model)
+	public static string FormatMethodReturnType(Type returnType, ApiDocModel model)
 	{
-		string formattedName = FormatType(returnType);
+		var formattedName = FormatType(returnType);
 
 		if (!formattedName.Contains("IAsyncResult"))
 		{
@@ -83,8 +85,8 @@ public static class ApiRenderer
 		string typeName = null;
 		if (!string.IsNullOrEmpty(model.DelegateSignature))
 		{
-			string[] charSplit = model.DelegateSignature.Split(new[] { '<', '>', '/', '\"' });
-			string[] slashSplit = model.DelegateSignature.Split("&lt;");
+			var charSplit = model.DelegateSignature.Split(new[] { '<', '>', '/', '\"' });
+			var slashSplit = model.DelegateSignature.Split("&lt;");
 
 			var charSplitResult = charSplit.ToList().FirstOrDefault(s => s.Contains("Result"));
 			if (charSplitResult.Contains("&lt;"))
@@ -112,7 +114,7 @@ public static class ApiRenderer
 		var genericArguments = type.GetGenericTypeDefinition()
 			.GetGenericArguments();
 		var genericArgumentNamesFromFullTypeName = GetGenericParameterNamesFromFullTypeName(typeName);
-		List<string> genericParameterNames = new();
+		List<string> genericParameterNames = [];
 
 		if (genericArgumentNamesFromFullTypeName.Count != genericArguments.Length)
 		{
@@ -146,17 +148,17 @@ public static class ApiRenderer
 
 	public static string RemoveSpecialCharacters(string text)
 	{
-		Regex regex = new("[^a-zA-Z]");
+		var regex = new Regex("[^a-zA-Z]");
 		return regex.Replace(text, "");
 	}
 
 	public static string GenerateLinkForInternalType(string typeName, bool checkForInternal = true, string linkText = null)
 	{
-		string typeNameForOwnDocumentation = typeName.Replace("?", "");
-		bool generic = false;
+		var typeNameForOwnDocumentation = typeName.Replace("?", "");
+		var isGeneric = false;
 		if (Regex.Matches(typeNameForOwnDocumentation, "<").Count == 1 && !typeNameForOwnDocumentation.Contains("Delegate")) // When a delegate is presented, we don't want to show only the generic data type's name contained in the signature but the whole name.
 		{
-			generic = true;
+			isGeneric = true;
 
 			typeNameForOwnDocumentation = Regex.Replace(typeNameForOwnDocumentation, "^[^<]+", "");
 			typeNameForOwnDocumentation = Regex.Replace(typeNameForOwnDocumentation, "<[a-zA-Z]+>", capture => $"{capture.Value[1..^1]}");
@@ -164,7 +166,7 @@ public static class ApiRenderer
 
 		if (!checkForInternal || ApiTypeHelper.IsLibraryType(typeNameForOwnDocumentation))
 		{
-			return GenerateLinkTagForInternalType(typeName, typeNameForOwnDocumentation, linkText, generic);
+			return GenerateLinkTagForInternalType(typeName, typeNameForOwnDocumentation, linkText, isGeneric);
 		}
 		else if (ApiTypeHelper.GetType(typeName, includeTypesContainingTypeName: false) is not null)
 		{
@@ -186,7 +188,7 @@ public static class ApiRenderer
 			}
 		}
 
-		string[] aroundLinkTexts = typeName.Split(typeNameForOwnDocumentation);
+		var aroundLinkTexts = typeName.Split(typeNameForOwnDocumentation);
 		if (generic && aroundLinkTexts.Length == 2)
 		{
 			return $"{aroundLinkTexts[0]}<a href=\"/types/{HttpUtility.UrlEncode(typeNameForOwnDocumentation)}\">{HttpUtility.HtmlEncode(linkText)}</a>{aroundLinkTexts[^1]}</code>";

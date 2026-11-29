@@ -76,6 +76,12 @@ public abstract class HxInputTextBase : HxInputBaseWithInputGroups<string>, IInp
 	protected LabelType LabelTypeEffective => LabelType ?? GetSettings()?.LabelType ?? GetDefaults()?.LabelType ?? HxSetup.Defaults.LabelType;
 	LabelType IInputWithLabelType.LabelTypeEffective => LabelTypeEffective;
 
+	/// <summary>
+	/// The input ElementReference.
+	/// Can be <c>null</c>. 
+	/// </summary>
+	protected ElementReference InputElement { get; set; }
+
 	/// <inheritdoc />
 	protected override void BuildRenderInput(RenderTreeBuilder builder)
 	{
@@ -90,7 +96,7 @@ public abstract class HxInputTextBase : HxInputBaseWithInputGroups<string>, IInp
 
 		if (SelectOnFocusEffective)
 		{
-			builder.AddAttribute(1001, "onfocus", "this.select();");
+			builder.AddAttribute(1001, "data-hx-select-on-focus");
 		}
 		builder.AddAttribute(1002, "value", CurrentValueAsString);
 		builder.AddAttribute(1003, BindEvent.ToEventName(), EventCallback.Factory.CreateBinder<string>(this, value => CurrentValueAsString = value, CurrentValueAsString));
@@ -102,12 +108,12 @@ public abstract class HxInputTextBase : HxInputBaseWithInputGroups<string>, IInp
 
 		if (InputModeEffective is not null)
 		{
-			builder.AddAttribute(1005, "inputmode", InputModeEffective.Value.ToString("f").ToLower());
+			builder.AddAttribute(1005, "inputmode", InputModeEffective.Value.ToString("f").ToLowerInvariant());
 		}
 
 		if (SpellcheckEffective.HasValue)
 		{
-			builder.AddAttribute(1006, "spellcheck", SpellcheckEffective.Value.ToString().ToLower());
+			builder.AddAttribute(1006, "spellcheck", SpellcheckEffective.Value.ToString().ToLowerInvariant());
 		}
 
 		builder.AddEventStopPropagationAttribute(1007, "onclick", true);
@@ -133,4 +139,10 @@ public abstract class HxInputTextBase : HxInputBaseWithInputGroups<string>, IInp
 		validationErrorMessage = null;
 		return true;
 	}
+
+	/// <summary>
+	/// Focuses the component.
+	/// </summary>
+	public async ValueTask FocusAsync() => await InputElement.FocusOrThrowAsync(this);
+
 }

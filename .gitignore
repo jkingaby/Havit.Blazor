@@ -252,14 +252,19 @@ paket-files/
 # JetBrains Rider
 .idea/
 *.sln.iml
+.junie/memory
 
 # Dist folders are generated
 /Web/wwwroot/dist
 /Web/ClientApp/dist
 /Web/Web.rar
 /Web/package-lock.json
+
+# Local PR worktrees (e.g. pr-1374) must never be tracked.
+/pr-[0-9]*/
 Web/.vscode/launch.json
-.vscode
+.vscode/*
+!.vscode/launch.json
 /WebAPI/App_Data
 
 /Sandcastle/doc
@@ -270,3 +275,4 @@ Web/.vscode/launch.json
 /WebApplicationTest/Scripts/Havit.Web.ClientContent/*.js
 .DS_Store
 Havit.Bootstrap/.cache/.stylelintcache
+*.lscache

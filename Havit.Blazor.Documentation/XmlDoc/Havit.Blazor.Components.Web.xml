@@ -142,7 +142,7 @@
         </member>
         <member name="P:Havit.Blazor.Components.Web.HxInputFileCore.UploadHttpMethod">
             <summary>
-            HTTP Method (verb) used for file upload. The default is <c>POST</c>.
+            HTTP Method (verb) used for file upload. The default is <c>POST</c> (taken from <see cref="P:Havit.Blazor.Components.Web.HxInputFileCore.Defaults"/>).
             </summary>
         </member>
         <member name="P:Havit.Blazor.Components.Web.HxInputFileCore.OnProgress">
@@ -209,25 +209,26 @@
             The input element id.
             </summary>
         </member>
-        <member name="P:Havit.Blazor.Components.Web.HxInputFileCore.FileCount">
-            <summary>
-            The last known count of associated files.
-            </summary>
-        </member>
-        <member name="M:Havit.Blazor.Components.Web.HxInputFileCore.StartUploadAsync(System.String)">
+        <member name="M:Havit.Blazor.Components.Web.HxInputFileCore.StartUploadAsync(System.String,System.String,System.String)">
             <summary>
             Initiates the upload (does not wait for upload completion). Use OnUploadCompleted event.
             </summary>
             <param name="accessToken">Authorization Bearer Token to be used for upload (i.e. use IAccessTokenProvider).</param>
+            <param name="antiforgeryToken">Antiforgery Token to be used for upload</param>
+            <param name="antiforgeryHeaderName">The name of the antiforgery header to be used for upload. Default is "RequestVerificationToken".</param>
             <remarks>
             We do not want to make the Havit.Blazor library dependent on WebAssembly libraries (IAccessTokenProvider and such). Therefor the accessToken here...
             </remarks>
         </member>
-        <member name="M:Havit.Blazor.Components.Web.HxInputFileCore.UploadAsync(System.String)">
+        <member name="M:Havit.Blazor.Components.Web.HxInputFileCore.UploadAsync(System.String,System.String,System.String)">
             <summary>
             Uploads the file(s).
             </summary>
             <param name="accessToken">Authorization Bearer Token to be used for upload (i.e. use IAccessTokenProvider).</param>
+            <param name="antiforgeryToken">Antiforgery Token to be used for upload</param>
+            <param name="antiforgeryHeaderName">The name of the antiforgery header to be used for upload. Default is "RequestVerificationToken".</param>
+            <exception cref="T:System.InvalidOperationException">Another <see cref="M:Havit.Blazor.Components.Web.HxInputFileCore.UploadAsync(System.String,System.String,System.String)"/> call is still in progress.</exception>
+            <exception cref="T:System.Threading.Tasks.TaskCanceledException">The component was disposed before the upload completed.</exception>
         </member>
         <member name="M:Havit.Blazor.Components.Web.HxInputFileCore.GetFilesAsync">
             <summary>
@@ -860,6 +861,13 @@
             When the valueSelector is <c>null</c> and <c>TValue</c> is the same as <c>TItem</c>, it returns the item.
             </summary>
         </member>
+        <member name="M:Havit.Blazor.Components.Web.SelectorHelpers.GetDisabled``1(System.Func{``0,System.Boolean},``0)">
+            <summary>
+            Returns whether an item is disabled based on the itemDisabledSelector.
+            When the itemDisabledSelector is <c>null</c>, always returns <c>false</c> (item is enabled).
+            When the item is <c>null</c>, always returns <c>false</c> (item is enabled).
+            </summary>
+        </member>
         <member name="M:Havit.Blazor.Components.Web.ServiceCollectionExtensions.AddHxServices(Microsoft.Extensions.DependencyInjection.IServiceCollection)">
             <summary>
             Adds services needed for HAVIT Blazor library.
@@ -890,7 +898,8 @@
         </member>
         <member name="P:Havit.Blazor.Components.Web.Services.DataStores.DictionaryStaticDataStore`2.IsLoaded">
             <summary>
-            Indicates whether the store has valid data.
+            Indicates whether the store has data, i.e. whether the synchronous data-retrieval methods can be used.
+            The data might be stale (when <c>ShouldRefresh</c> returns <c>true</c>); it gets refreshed within the next asynchronous data-retrieval call (or <c>EnsureDataAsync</c>).
             </summary>
         </member>
         <member name="M:Havit.Blazor.Components.Web.Services.DataStores.DictionaryStaticDataStore`2.ShouldRefresh">
@@ -963,7 +972,8 @@
         </member>
         <member name="P:Havit.Blazor.Components.Web.Services.DataStores.IDictionaryStaticDataStore`2.IsLoaded">
             <summary>
-            Indicates whether the store has valid data.
+            Indicates whether the store has data, i.e. whether the synchronous data-retrieval methods can be used.
+            The data might be stale (when <c>ShouldRefresh</c> returns <c>true</c>); it gets refreshed within the next asynchronous data-retrieval call (or <c>EnsureDataAsync</c>).
             </summary>
         </member>
         <member name="M:Havit.Blazor.Components.Web.Services.DataStores.IDictionaryStaticDataStore`2.GetAllAsync">
@@ -1015,7 +1025,8 @@
         </member>
         <member name="P:Havit.Blazor.Components.Web.Services.DataStores.IStaticDataStore`1.IsLoaded">
             <summary>
-            Indicates whether the store has valid data.
+            Indicates whether the store has data, i.e. whether the synchronous data-retrieval methods can be used.
+            The data might be stale (when <c>ShouldRefresh</c> returns <c>true</c>); it gets refreshed within the next asynchronous data-retrieval call (or <c>EnsureDataAsync</c>).
             </summary>
         </member>
         <member name="M:Havit.Blazor.Components.Web.Services.DataStores.IStaticDataStore`1.Clear">
@@ -1058,7 +1069,8 @@
         </member>
         <member name="P:Havit.Blazor.Components.Web.Services.DataStores.StaticDataStore`1.IsLoaded">
             <summary>
-            Indicates whether the store has valid data.
+            Indicates whether the store has data, i.e. whether the synchronous data-retrieval methods can be used.
+            The data might be stale (when <c>ShouldRefresh</c> returns <c>true</c>); it gets refreshed within the next asynchronous data-retrieval call (or <c>EnsureDataAsync</c>).
             </summary>
         </member>
         <member name="M:Havit.Blazor.Components.Web.Services.DataStores.StaticDataStore`1.ShouldRefresh">

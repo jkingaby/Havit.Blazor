@@ -63,7 +63,7 @@
 								&& ((ContentNavigationModeEffective != GridContentNavigationMode.InfiniteScroll) || _virtualizeDataProviderInProgressFromExplicitRefreshRequest)
 								&& !shouldRenderLoadingDataWithPlaceholders;
 
-			<div class="@CssClassHelper.Combine("hx-grid-container",
+			<div @ref="_hxGridContainer" class="@CssClassHelper.Combine("hx-grid-container",
 												ResponsiveEffective ? "table-responsive" : null,
 												progressIndicatorInProgress ? "hx-grid-progress-indicator" : null,
 												TableContainerCssClassEffective)">
@@ -85,9 +85,12 @@
 
 								<th @key="@column"
 									role="@(isSortingActive ? "button" : null)"
+									tabindex="@(isSortingActive ? column.GetTabIndexEffective() : null)"
 									class="@CssClassHelper.Combine(headerCellTemplate.CssClass, isSortingActive ? (isCurrentSorting ? "hx-grid-sorted" : "hx-grid-sortable") : null)"
-									@onclick="@(isSortingActive ? async () => await HandleSortingClick(column) : null)"
-									@onclick:stopPropagation="isSortingActive">
+									@onclick="@(isSortingActive ? EventCallback.Factory.Create<MouseEventArgs>(this, async () => await HandleSortingClick(column)) : (EventCallback<MouseEventArgs>)default)"
+									@onclick:stopPropagation="isSortingActive"
+									@onkeypress="@(isSortingActive ? EventCallback.Factory.Create<KeyboardEventArgs>(this, async e => { if ((e.Key == "Enter") || (e.Key == " ") || (e.Key == "Spacebar")) { await HandleSortingClick(column); } }) : (EventCallback<KeyboardEventArgs>)default)"
+									@onkeypress:preventDefault="isSortingActive">
 									<div class="hx-grid-header-cell-container">
 										<div class="hx-grid-header-cell-template">@headerCellTemplate.Template</div>
 										@if (isSortingActive)
@@ -105,6 +108,21 @@
 								</th>
 							}
 						</tr>
+
+						@if (columnsToRender.Any(x => x.GetFilterHeaderCellTemplate().Template != null))
+						{
+							<tr class="@HeaderRowCssClassEffective">
+								@foreach (IHxGridColumn<TItem> column in columnsToRender)
+								{
+									var headerFilterCellTemplate = column.GetFilterHeaderCellTemplate();
+									<th class="@headerFilterCellTemplate.CssClass">
+										<div class="hx-grid-header-cell-container">
+											<div class="hx-grid-header-cell-template">@headerFilterCellTemplate.Template</div>
+										</div>
+									</th>
+								}
+							</tr>
+						}
 					</thead>
 					<tbody>
 						@{
@@ -176,6 +194,17 @@
 
 							@if (ContentNavigationModeEffective == GridContentNavigationMode.InfiniteScroll)
 							{
+								@* ItemComparer (BL0011) is available since .NET 11. The default item equality is set explicitly (no behavior change); configurable item identity: #1943 *@
+#if NET11_0_OR_GREATER
+								<Microsoft.AspNetCore.Components.Web.Virtualization.Virtualize TItem="TItem" @ref="_infiniteScrollVirtualizeComponent" ItemsProvider="VirtualizeItemsProvider" ItemComparer="@(EqualityComparer<TItem>.Default)" ItemSize="@ItemRowHeightEffective" OverscanCount="@OverscanCountEffective" SpacerElement="tr">
+									<ItemContent>
+										@rowTemplate(context)
+									</ItemContent>
+									<Placeholder Context="placeholderContext">
+										@placeholderRowTemplate(new GridPlaceholderCellContext() { Index = placeholderContext.Index })
+									</Placeholder>
+								</Microsoft.AspNetCore.Components.Web.Virtualization.Virtualize>
+#else
 								<Microsoft.AspNetCore.Components.Web.Virtualization.Virtualize TItem="TItem" @ref="_infiniteScrollVirtualizeComponent" ItemsProvider="VirtualizeItemsProvider" ItemSize="@ItemRowHeightEffective" OverscanCount="@OverscanCountEffective" SpacerElement="tr">
 									<ItemContent>
 										@rowTemplate(context)
@@ -184,6 +213,7 @@
 										@placeholderRowTemplate(new GridPlaceholderCellContext() { Index = placeholderContext.Index })
 									</Placeholder>
 								</Microsoft.AspNetCore.Components.Web.Virtualization.Virtualize>
+#endif
 							}
 
 							@if ((ContentNavigationModeEffective == GridContentNavigationMode.Pagination) || (ContentNavigationModeEffective == GridContentNavigationMode.LoadMore) || (ContentNavigationModeEffective == GridContentNavigationMode.PaginationAndLoadMore))
@@ -292,7 +322,7 @@
 
 			@if (((ContentNavigationModeEffective == GridContentNavigationMode.LoadMore) || (ContentNavigationModeEffective == GridContentNavigationMode.PaginationAndLoadMore)) && (PageSizeEffective > 0) && (_totalCount != null))
 			{
-				if ((((CurrentUserState.PageIndex + 1) * PageSizeEffective) + CurrentUserState.LoadMoreAdditionalItemsCount) < _totalCount.Value)
+				if (_loadMoreInProgress || (((CurrentUserState.PageIndex + 1) * PageSizeEffective) + CurrentUserState.LoadMoreAdditionalItemsCount) < _totalCount.Value)
 				{
 					<div class="hx-grid-load-more-container">
 						@if (LoadMoreTemplate != null)

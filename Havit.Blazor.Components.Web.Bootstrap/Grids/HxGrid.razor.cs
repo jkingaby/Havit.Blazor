@@ -54,6 +54,12 @@ public partial class HxGrid<TItem> : ComponentBase, IAsyncDisposable
 	/// </summary>
 	[Parameter] public bool MultiSelectionEnabled { get; set; } = false;
 
+
+	[Parameter] public RenderFragment<TItem> RowDetailTemplate { get; set; }
+	[Parameter] public Guid? ExpandedKey { get; set; }
+	[Parameter] public EventCallback<Guid?> ExpandedKeyChanged { get; set; }
+	[Parameter] public bool SingleRowExpandOnly { get; set; } = true;
+
 	/// <summary>
 	/// Grid columns.
 	/// </summary>

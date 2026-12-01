@@ -109,3 +109,8 @@ th.hx-grid-sorted.text-end .hx-grid-header-cell-template {
 		width: 0;
 	}
 }
+
+.hx-grid-expansion-column {
+	width: 1%;
+	white-space: nowrap;
+}

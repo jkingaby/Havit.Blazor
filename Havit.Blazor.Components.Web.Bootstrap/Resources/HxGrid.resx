@@ -126,4 +126,10 @@
   <data name="NoData" xml:space="preserve">
     <value>No data.</value>
   </data>
+  <data name="ExpandRowDetails" xml:space="preserve">
+    <value>Show row details</value>
+  </data>
+  <data name="CollapseRowDetails" xml:space="preserve">
+    <value>Hide row details</value>
+  </data>
 </root>

@@ -18,6 +18,22 @@
 										 OnSelectAllClicked="HandleMultiSelectSelectAllClicked"
 										 OnSelectNoneClicked="HandleMultiSelectSelectNoneClicked" />
 	}
+	@if (RowDetailsEnabled)
+	{
+		<HxGridColumn TItem="TItem" Order="@(int.MinValue + 1)" HeaderCssClass="hx-grid-expansion-column" ItemCssClass="hx-grid-expansion-column">
+			<ItemTemplate Context="item">
+				@{
+					bool expanded = IsRowExpanded(item);
+				}
+				<button type="button" class="btn btn-sm btn-outline-secondary hx-grid-expansion-toggle"
+						aria-expanded="@(expanded ? "true" : "false")"
+						aria-label="@HxGridLocalizer[expanded ? "CollapseRowDetails" : "ExpandRowDetails"]"
+						@onclick="() => ToggleRowDetailAsync(item)" @onclick:stopPropagation>
+					<HxIcon Icon="@(expanded ? BootstrapIcon.ChevronDown : BootstrapIcon.ChevronRight)" />
+				</button>
+			</ItemTemplate>
+		</HxGridColumn>
+	}
 	@Columns
 
 	<HxDeferInternal>
@@ -62,6 +78,37 @@
 								(InProgress ?? _dataProviderInProgressAfterDelay)
 								&& ((ContentNavigationModeEffective != GridContentNavigationMode.InfiniteScroll) || _virtualizeDataProviderInProgressFromExplicitRefreshRequest)
 								&& !shouldRenderLoadingDataWithPlaceholders;
+
+			RenderFragment pagination = @<text>
+				@if (((ContentNavigationModeEffective == GridContentNavigationMode.Pagination) || (ContentNavigationModeEffective == GridContentNavigationMode.PaginationAndLoadMore)) && (PageSizeEffective > 0) && (_totalCount != null))
+				{
+					int totalPages = (_totalCount.Value + PageSizeEffective - 1) / PageSizeEffective;
+					int currentPageIndex = CurrentUserState.PageIndex + ((CurrentUserState.LoadMoreAdditionalItemsCount + PageSizeEffective - 1) / PageSizeEffective);
+					if (PaginationTemplate != null)
+					{
+						var paginationContext = new GridPaginationTemplateContext(HandlePagerCurrentPageIndexChanged)
+						{
+							CurrentUserState = CurrentUserState with { },
+							PageSize = PageSizeEffective,
+							TotalCount = _totalCount.Value,
+							PagerSettings = PagerSettingsEffective,
+						};
+						@PaginationTemplate(paginationContext)
+					}
+					else if (totalPages > 1)
+					{
+						<HxPager TotalPages="@totalPages"
+								 CurrentPageIndex="@currentPageIndex"
+								 CurrentPageIndexChanged="@HandlePagerCurrentPageIndexChanged"
+								 Settings="@PagerSettingsEffective" />
+					}
+				}
+			</text>;
+
+			@if (PaginationAtTop)
+			{
+				@pagination
+			}
 
 			<div @ref="_hxGridContainer" class="@CssClassHelper.Combine("hx-grid-container",
 												ResponsiveEffective ? "table-responsive" : null,
@@ -151,7 +198,7 @@
 								@if (SelectionEnabled || MultiSelectionEnabled)
 								{
 								<tr @key="@(ItemKeySelector(item))"
-									role="button"
+									role="@(RowDetailsEnabled ? null : "button")"
 									height="@((ContentNavigationModeEffective == GridContentNavigationMode.InfiniteScroll) ? rowHeight : null)"
 									class="@CssClassHelper.Combine(
 																ItemRowCssClassEffective,
@@ -221,6 +268,12 @@
 								foreach (TItem item in _paginationDataItemsToRender)
 								{
 									@rowTemplate(item)
+									@if (RowDetailsEnabled && IsRowExpanded(item))
+									{
+										<tr @key="@(new RowDetailKey(ItemKeySelector(item)))" class="hx-grid-detail-row">
+											<td colspan="@columnsToRender.Count">@RowDetailTemplate(item)</td>
+										</tr>
+									}
 								}
 							}
 						}
@@ -296,28 +349,9 @@
 			</div>@* hx-grid-container *@
 
 
-			@if (((ContentNavigationModeEffective == GridContentNavigationMode.Pagination) || (ContentNavigationModeEffective == GridContentNavigationMode.PaginationAndLoadMore)) && (PageSizeEffective > 0) && (_totalCount != null))
+			@if (!PaginationAtTop)
 			{
-				int totalPages = (_totalCount.Value + PageSizeEffective - 1) / PageSizeEffective;
-				int currentPageIndex = CurrentUserState.PageIndex + ((CurrentUserState.LoadMoreAdditionalItemsCount + PageSizeEffective - 1) / PageSizeEffective);
-				if (PaginationTemplate != null)
-				{
-					var paginationContext = new GridPaginationTemplateContext(HandlePagerCurrentPageIndexChanged)
-							{
-								CurrentUserState = CurrentUserState with { },
-								PageSize = PageSizeEffective,
-								TotalCount = _totalCount.Value,
-								PagerSettings = PagerSettingsEffective,
-							};
-					@PaginationTemplate(paginationContext)
-				}
-				else if (totalPages > 1) // if there is only one page, we do not need to render the pager (default behavior, the PaginationTemplate can override this behavior)
-				{
-					<HxPager TotalPages="@totalPages"
-								CurrentPageIndex="@currentPageIndex"
-								CurrentPageIndexChanged="@HandlePagerCurrentPageIndexChanged"
-								Settings="@PagerSettingsEffective" />
-				}
+				@pagination
 			}
 
 			@if (((ContentNavigationModeEffective == GridContentNavigationMode.LoadMore) || (ContentNavigationModeEffective == GridContentNavigationMode.PaginationAndLoadMore)) && (PageSizeEffective > 0) && (_totalCount != null))

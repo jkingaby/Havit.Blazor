@@ -54,11 +54,33 @@ public partial class HxGrid<TItem> : ComponentBase, IAsyncDisposable
 	/// </summary>
 	[Parameter] public bool MultiSelectionEnabled { get; set; } = false;
 
-
+	/// <summary>
+	/// Optional content for an expanded row in pagination mode. Set <see cref="ItemKeySelector"/>
+	/// to return a stable, unique, non-null key for each item.
+	/// </summary>
 	[Parameter] public RenderFragment<TItem> RowDetailTemplate { get; set; }
-	[Parameter] public Guid? ExpandedKey { get; set; }
-	[Parameter] public EventCallback<Guid?> ExpandedKeyChanged { get; set; }
-	[Parameter] public bool SingleRowExpandOnly { get; set; } = true;
+
+	/// <summary>
+	/// The key of the expanded item, as returned by <see cref="ItemKeySelector"/>, or <c>null</c> when collapsed.
+	/// </summary>
+	[Parameter] public object ExpandedKey { get; set; }
+
+	/// <summary>
+	/// Fires when the user expands or collapses a row.
+	/// </summary>
+	[Parameter] public EventCallback<object> ExpandedKeyChanged { get; set; }
+
+	private bool RowDetailsEnabled => (RowDetailTemplate is not null) && (ContentNavigationModeEffective == GridContentNavigationMode.Pagination);
+
+	private sealed record RowDetailKey(object ItemKey);
+
+	private bool IsRowExpanded(TItem item) => (ExpandedKey is not null) && Equals(ExpandedKey, ItemKeySelector(item));
+
+	private async Task ToggleRowDetailAsync(TItem item)
+	{
+		ExpandedKey = IsRowExpanded(item) ? null : ItemKeySelector(item);
+		await ExpandedKeyChanged.InvokeAsync(ExpandedKey);
+	}
 
 	/// <summary>
 	/// Grid columns.
@@ -80,6 +102,11 @@ public partial class HxGrid<TItem> : ComponentBase, IAsyncDisposable
 	/// Template for rendering custom pagination.
 	/// </summary>
 	[Parameter] public RenderFragment<GridPaginationTemplateContext> PaginationTemplate { get; set; }
+
+	/// <summary>
+	/// Displays pagination above the table. The default is below the table.
+	/// </summary>
+	[Parameter] public bool PaginationAtTop { get; set; }
 
 	/// <summary>
 	/// Template for the "load more" button (or other UI element).

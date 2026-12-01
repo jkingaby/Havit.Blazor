@@ -7612,6 +7612,22 @@
             Defaults to <c>false</c>.
             </summary>
         </member>
+        <member name="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.RowDetailTemplate">
+            <summary>
+            Optional content for an expanded row in pagination mode. Set <see cref="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.ItemKeySelector"/>
+            to return a stable, unique, non-null key for each item.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.ExpandedKey">
+            <summary>
+            The key of the expanded item, as returned by <see cref="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.ItemKeySelector"/>, or <c>null</c> when collapsed.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.ExpandedKeyChanged">
+            <summary>
+            Fires when the user expands or collapses a row.
+            </summary>
+        </member>
         <member name="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.Columns">
             <summary>
             Grid columns.
@@ -7631,6 +7647,11 @@
         <member name="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.PaginationTemplate">
             <summary>
             Template for rendering custom pagination.
+            </summary>
+        </member>
+        <member name="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.PaginationAtTop">
+            <summary>
+            Displays pagination above the table. The default is below the table.
             </summary>
         </member>
         <member name="P:Havit.Blazor.Components.Web.Bootstrap.HxGrid`1.LoadMoreTemplate">
